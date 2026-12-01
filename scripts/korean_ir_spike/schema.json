@@ -1,0 +1,208 @@
+{
+  "entities": {
+    "철수": { "type": "Person", "attrs": ["사과", "국어시험", "수학시험", "점수", "이름"] },
+    "영희": { "type": "Person", "attrs": ["사과", "국어시험", "점수", "이름"] },
+    "학생": { "type": "Person", "attrs": ["이름", "점수", "국어시험", "학년"] },
+    "국어시험": { "type": "Exam", "attrs": ["점수", "등급"] },
+    "수학시험": { "type": "Exam", "attrs": ["점수", "등급"] },
+    "시험": { "type": "Exam", "attrs": ["점수", "등급"] },
+    "파일": { "type": "File", "attrs": ["경로", "크기", "내용", "줄"] },
+    "로그파일": { "type": "File", "attrs": ["경로", "크기", "내용", "줄"] },
+    "서버": { "type": "Service", "attrs": ["상태", "응답시간", "포트"] },
+    "보고서": { "type": "Document", "attrs": ["제목", "내용", "작성자"] },
+    "주문": { "type": "Order", "attrs": ["금액", "상태", "고객"] },
+    "목록": { "type": "Collection", "attrs": ["길이", "합", "평균"] },
+    "점수들": { "type": "Collection", "attrs": ["길이", "합", "평균"] },
+    "학생들": { "type": "Collection", "element": "학생", "attrs": ["길이"] },
+    "모든_학생": { "type": "Collection", "element": "학생", "attrs": ["길이"] }
+  },
+  "unit_to_attr": {
+    "점": "점수",
+    "개": "개수",
+    "초": "응답시간",
+    "원": "금액",
+    "명": "인원"
+  },
+  "ambiguous_attrs": {
+    "시간": ["생성시간", "수정시간"]
+  },
+  "compound_frames": [
+    {
+      "id": "state_possess",
+      "verb": "가지다_보유",
+      "object_head": "*",
+      "slots": { "owner": ["은", "는", "이", "가"], "object": ["을", "를"] },
+      "kind": "state_assign"
+    },
+    {
+      "id": "exam_receive_threshold",
+      "verb": "받다",
+      "object_head": "*",
+      "slots": { "agent": ["이", "가", "은", "는"], "domain": ["에서"], "threshold": ["을", "를"] },
+      "kind": "domain_threshold"
+    },
+    {
+      "id": "buy_for_group",
+      "verb": "사다",
+      "object_head": "햄버거",
+      "slots": { "recipient": ["에게"], "object": ["을", "를"] },
+      "kind": "workflow_protocol",
+      "steps": [
+        "all_햄버거 = 햄버거_사기(길이({recipient}))",
+        "햄버거_전달하기(all_햄버거, {recipient})"
+      ]
+    },
+    {
+      "id": "compute_average",
+      "verb": "구하다",
+      "object_head": "평균",
+      "slots": { "source": ["의"], "object": ["을", "를"] },
+      "call": "평균({source})"
+    },
+    {
+      "id": "compute_sum",
+      "verb": "구하다",
+      "object_head": "합",
+      "slots": { "source": ["의"], "object": ["을", "를"] },
+      "call": "합계({source})"
+    },
+    {
+      "id": "sort_collection",
+      "verb": "정렬하다",
+      "object_head": "*",
+      "slots": { "agent": ["이", "가"], "patient": ["을", "를"] },
+      "slot_types": { "agent": "Person", "patient": "Collection" },
+      "required": ["patient"],
+      "call": "{patient}{patient_eul} 정렬한다"
+    },
+    {
+      "id": "divide_values",
+      "verb": "나누다",
+      "object_head": "*",
+      "slots": { "dividend": ["을", "를"], "divisor": ["로", "으로"] },
+      "required": ["dividend", "divisor"],
+      "call": "나누기({dividend}, {divisor})"
+    },
+    {
+      "id": "add_values",
+      "verb": "더하다",
+      "object_head": "*",
+      "slots": { "base": ["에", "와", "과"], "delta": ["을", "를"] },
+      "required": ["base", "delta"],
+      "call": "더하기({base}, {delta})"
+    },
+    {
+      "id": "append_item",
+      "verb": "넣다",
+      "object_head": "*",
+      "slots": { "item": ["을", "를"], "target": ["에"] },
+      "required": ["item", "target"],
+      "call": "{target}에 덧붙인다({item})"
+    },
+    {
+      "id": "read_from_file",
+      "verb": "읽다",
+      "object_head": "*",
+      "slots": { "source": ["에서"], "target": ["을", "를"] },
+      "slot_types": { "source": "File" },
+      "required": ["source"],
+      "call": "줄별_읽기({source})"
+    },
+    {
+      "id": "save_value",
+      "verb": "저장하다",
+      "object_head": "*",
+      "slots": { "content": ["을", "를"], "dest": ["에"] },
+      "required": ["content"],
+      "call": "파일_쓰기({dest_or_default}, {content})"
+    },
+    {
+      "id": "delete_file",
+      "verb": "삭제하다",
+      "object_head": "*",
+      "slots": { "target": ["을", "를"] },
+      "required": ["target"],
+      "call": "파일_삭제({target})"
+    },
+    {
+      "id": "print_value",
+      "verb": "출력하다",
+      "object_head": "*",
+      "slots": { "value": ["을", "를"] },
+      "required": ["value"],
+      "call": "출력({value})"
+    },
+    {
+      "id": "return_value",
+      "verb": "돌려주다",
+      "object_head": "*",
+      "slots": { "value": ["을", "를"] },
+      "required": ["value"],
+      "kind": "return"
+    },
+    {
+      "id": "verify_target",
+      "verb": "검증하다",
+      "object_head": "*",
+      "slots": { "target": ["을", "를"] },
+      "required": ["target"],
+      "call": "검증({target})"
+    },
+    {
+      "id": "log_event",
+      "verb": "기록하다",
+      "object_head": "*",
+      "slots": { "message": ["을", "를"], "dest": ["에"] },
+      "required": ["message"],
+      "call": "로그_기록({message})"
+    },
+    {
+      "id": "notify_target",
+      "verb": "알리다",
+      "object_head": "*",
+      "slots": { "recipient": ["에게"], "message": ["을", "를"] },
+      "required": ["message"],
+      "call": "알림_전송({recipient_or_default}, {message})"
+    },
+    {
+      "id": "convert_type",
+      "verb": "변환하다",
+      "object_head": "*",
+      "slots": { "value": ["을", "를"], "target_type": ["로", "으로"] },
+      "required": ["value", "target_type"],
+      "call": "{value}{value_eul} {target_type}{target_type_ro} 변환한다"
+    },
+    {
+      "id": "halt_workflow",
+      "verb": "중단하다",
+      "object_head": "*",
+      "slots": { "target": ["을", "를"] },
+      "required": [],
+      "call": "중단"
+    },
+    {
+      "id": "push_person",
+      "verb": "밀다",
+      "object_head": "*",
+      "slots": { "agent": ["이", "가"], "patient": ["을", "를"] },
+      "slot_types": { "agent": "Person", "patient": "Person" },
+      "required": ["agent", "patient"],
+      "call": "밀기({agent}, {patient})"
+    },
+    {
+      "id": "empty_predicate",
+      "verb": "비다",
+      "object_head": "*",
+      "slots": { "subject": ["이", "가", "은", "는"] },
+      "required": ["subject"],
+      "call": "길이({subject}) == 0"
+    },
+    {
+      "id": "qualitative_judge",
+      "verb": "판단하다",
+      "object_head": "*",
+      "slots": { "subject": ["을", "를", "이", "가"] },
+      "kind": "qualitative_effect"
+    }
+  ]
+}

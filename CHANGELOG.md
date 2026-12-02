@@ -7,6 +7,9 @@
 
 ## [Unreleased]
 
+### 변경
+- VS Code 확장의 `@azure/msal-node` override 를 지웠다. `@azure/identity` 4.14.1 이 msal-node 7 을 직접 요구하므로 override 없이 7.2.0 이 들어오고 `npm audit` 은 0건이다. `minimatch`(vsce·ESLint 가 아직 취약한 10.x 를 요구), 문서 사이트의 `vite`(VitePress 1.6.4 가 vite 5 를 고정), 플레이그라운드의 `dompurify`(monaco 0.57 이 3.4.15 를 고정) override 는 그대로 둔다.
+
 ### 수정
 - 린터가 `stdlib/utils` 처럼 가져온 함수를 그대로 내보내는 모듈에서 그 가져오기를 "사용되지 않습니다" 로 보고하던 문제. 최상위에 가져오기와 정의(대입·선언·클래스)만 있는 파일은 라이브러리 모듈로 보고 `unused-import` 를 알리지 않는다. 실행 문장이 하나라도 있으면 전처럼 알린다. `stdlib/collections` 의 `Queue_비우기`·`Stack_비우기`·`Deque_비우기` 는 쓰지 않는 매개변수에 `_` 를 붙였다. 이제 `kingsejong lint stdlib/*.ksj` 의 경고가 0개다.
 

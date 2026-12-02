@@ -169,16 +169,16 @@ public:
     static bool isIdentifierToken(const std::string& s);
 
     /**
-     * @brief Trim leading and trailing ASCII whitespace (` `, `\t`, `\r`, `\n`).
+     * @brief Trim leading and trailing ASCII whitespace (space, tab, CR, LF).
      * @param s Input string.
      * @return Trimmed copy.
      */
     static std::string trim(std::string_view s);
 
     /**
-     * @brief Strip trailing ASCII `.` characters from a string.
+     * @brief Strip trailing ASCII period characters from a string.
      * @param s Input string.
-     * @return String without trailing `.` characters.
+     * @return String without trailing period characters.
      */
     static std::string stripTrailingDots(std::string_view s);
 

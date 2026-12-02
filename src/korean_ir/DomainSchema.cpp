@@ -300,10 +300,63 @@ const CompoundFrame* DomainSchema::findMatchingFrame(
     const std::string& verb,
     const std::vector<std::string>& objectHeads) const
 {
+    return findMatchingFrame(verb, objectHeads, {});
+}
+
+const CompoundFrame* DomainSchema::findMatchingFrame(
+    const std::string& verb,
+    const std::vector<std::string>& objectHeads,
+    const std::vector<std::string>& particles) const
+{
+    auto coversParticles = [&particles](const CompoundFrame& frame) -> bool {
+        if (particles.empty())
+        {
+            return true;
+        }
+        for (const auto& p : particles)
+        {
+            if (p.empty() || p == "은" || p == "는")
+            {
+                continue;
+            }
+            bool accepted = false;
+            for (const auto& [slotName, allowed] : frame.slots)
+            {
+                (void)slotName;
+                if (std::find(allowed.begin(), allowed.end(), p) != allowed.end())
+                {
+                    accepted = true;
+                    break;
+                }
+            }
+            if (!accepted)
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    for (const auto& frame : frames_)
+    {
+        if (frame.verb == verb && frame.objectHead != "*" &&
+            std::find(objectHeads.begin(), objectHeads.end(), frame.objectHead) != objectHeads.end() &&
+            coversParticles(frame))
+        {
+            return &frame;
+        }
+    }
     for (const auto& frame : frames_)
     {
         if (frame.verb == verb && frame.objectHead != "*" &&
             std::find(objectHeads.begin(), objectHeads.end(), frame.objectHead) != objectHeads.end())
+        {
+            return &frame;
+        }
+    }
+    for (const auto& frame : frames_)
+    {
+        if (frame.verb == verb && frame.objectHead == "*" && coversParticles(frame))
         {
             return &frame;
         }

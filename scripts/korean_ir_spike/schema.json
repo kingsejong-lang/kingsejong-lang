@@ -42,6 +42,23 @@
       "kind": "domain_threshold"
     },
     {
+      "id": "receive_from_service",
+      "verb": "받다",
+      "object_head": "*",
+      "slots": { "source": ["으로부터", "로부터"], "target": ["을", "를"] },
+      "slot_types": { "source": "Service" },
+      "required": ["source", "target"],
+      "call": "응답_받기({source})"
+    },
+    {
+      "id": "apply_transform",
+      "verb": "적용하다",
+      "object_head": "*",
+      "slots": { "fn": ["을", "를"], "target": ["에"] },
+      "required": ["fn", "target"],
+      "call": "{target}{target_eul} 변환한다({fn})"
+    },
+    {
       "id": "buy_for_group",
       "verb": "사다",
       "object_head": "햄버거",

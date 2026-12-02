@@ -122,6 +122,18 @@ public:
         const std::string& verb,
         const std::vector<std::string>& objectHeads) const;
 
+    /**
+     * @brief Find the most specific compound frame matching verb, object heads, and present case particles.
+     * @param verb Verb dictionary lemma.
+     * @param objectHeads Object head nouns extracted from accusative NPs.
+     * @param particles Explicit non-topic case particles present in the clause.
+     * @return Pointer to best matching CompoundFrame, or nullptr.
+     */
+    const CompoundFrame* findMatchingFrame(
+        const std::string& verb,
+        const std::vector<std::string>& objectHeads,
+        const std::vector<std::string>& particles) const;
+
 private:
     std::map<std::string, EntityDef> entities_;                         ///< Registered domain entities keyed by name.
     std::map<std::string, std::string> unitToAttr_;                     ///< Unit noun to canonical attribute mapping.

@@ -78,8 +78,7 @@ jobs:
     - name: Setup C++
       run: |
         sudo apt-get update
-        sudo apt-get install -y g++-13 clang-tidy-16
-        sudo update-alternatives --install /usr/bin/clang-tidy clang-tidy /usr/bin/clang-tidy-16 100
+        sudo apt-get install -y g++-13 clang-tidy
 
     - name: Run clang-tidy
       run: |

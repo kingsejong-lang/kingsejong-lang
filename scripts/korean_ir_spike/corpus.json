@@ -1,0 +1,396 @@
+[
+  {
+    "id": "A01",
+    "category": "state_schema",
+    "description": "User Example 1: possession state assignment with unit",
+    "source": "## 절차\n1. 철수는 사과를 5개 가지고 있다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["철수_사과 = 5"]
+  },
+  {
+    "id": "A02",
+    "category": "state_schema",
+    "description": "Simple declarative assignment via -이다",
+    "source": "## 절차\n1. 합격선은 70이다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["합격선 = 70"]
+  },
+  {
+    "id": "A03",
+    "category": "state_schema",
+    "description": "Array literal assignment",
+    "source": "## 절차\n1. 점수들은 [90, 75, 82, 60]이다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["점수들 = [90, 75, 82, 60]"]
+  },
+  {
+    "id": "A04",
+    "category": "state_schema",
+    "description": "Possessive attribute assignment",
+    "source": "## 절차\n1. 서버의 포트는 8080이다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["서버[\"포트\"] = 8080"]
+  },
+  {
+    "id": "A05",
+    "category": "state_schema",
+    "description": "String literal assignment",
+    "source": "## 절차\n1. 상태는 \"정상\"이다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["상태 = \"정상\""]
+  },
+  {
+    "id": "A06",
+    "category": "state_schema",
+    "description": "Possession state with another entity and unit",
+    "source": "## 절차\n1. 영희는 사과를 3개 가지고 있다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["영희_사과 = 3"]
+  },
+  {
+    "id": "A07",
+    "category": "state_schema",
+    "description": "Quantity assignment with seconds unit",
+    "source": "## 절차\n1. 제한시간은 30초이다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["제한시간 = 30"]
+  },
+  {
+    "id": "A08",
+    "category": "state_schema",
+    "description": "Type conversion idiom via 로 변환한다",
+    "source": "## 절차\n1. 점수를 문자열로 변환한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["점수를 문자열로 변환한다"]
+  },
+  {
+    "id": "B01",
+    "category": "conditional_workflow",
+    "description": "User Example 2: conditional domain path + quantifier workflow action",
+    "source": "## 절차\n1. 철수가 국어시험에서 90점 이상을 받는다면, 모든 학생들에게 햄버거를 산다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": [
+      "만약 (철수_국어시험_점수 >= 90) {",
+      "all_햄버거 = 햄버거_사기(길이(모든_학생))",
+      "햄버거_전달하기(all_햄버거, 모든_학생)"
+    ]
+  },
+  {
+    "id": "B02",
+    "category": "conditional_workflow",
+    "description": "Conditional with explicit comparison noun 미만",
+    "source": "## 절차\n1. 철수가 수학시험에서 60점 미만을 받는다면, \"재시험\"을 출력한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["만약 (철수_수학시험_점수 < 60) {", "출력(\"재시험\")"]
+  },
+  {
+    "id": "B03",
+    "category": "conditional_workflow",
+    "description": "Simple threshold condition with 이상이면",
+    "source": "## 절차\n1. 점수가 70 이상이면 \"합격\"을 출력한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["만약 (점수 >= 70) {", "출력(\"합격\")"]
+  },
+  {
+    "id": "B04",
+    "category": "conditional_workflow",
+    "description": "Indented multi-line if/else block (off-side rule)",
+    "source": "## 절차\n1. 점수가 70 이상이면:\n  1. \"합격\"을 출력한다.\n2. 아니면:\n  1. \"불합격\"을 출력한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["만약 (점수 >= 70) {", "출력(\"합격\")", "} 아니면 {", "출력(\"불합격\")"]
+  },
+  {
+    "id": "B05",
+    "category": "conditional_workflow",
+    "description": "Free word order case-frame binding (Order 1: 을/를 then 로)",
+    "source": "## 절차\n1. 합을 개수로 나눈다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["나누기(합, 개수)"]
+  },
+  {
+    "id": "B06",
+    "category": "conditional_workflow",
+    "description": "Free word order case-frame binding (Order 2: 로 then 을/를 -> identical IR)",
+    "source": "## 절차\n1. 개수로 합을 나눈다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["나누기(합, 개수)"]
+  },
+  {
+    "id": "B07",
+    "category": "conditional_workflow",
+    "description": "Polysemous particle 에서 with File ontology -> I/O read",
+    "source": "## 절차\n1. 로그파일에서 줄을 읽는다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["줄별_읽기(로그파일)"]
+  },
+  {
+    "id": "B08",
+    "category": "conditional_workflow",
+    "description": "Conditional on empty predicate verb 비었으면",
+    "source": "## 절차\n1. 목록이 비었으면 \"비어있음\"을 출력한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["만약 (길이(목록) == 0) {", "출력(\"비어있음\")"]
+  },
+  {
+    "id": "B09",
+    "category": "conditional_workflow",
+    "description": "Addition with 에 + 을/를",
+    "source": "## 절차\n1. 합계에 점수를 더한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["더하기(합계, 점수)"]
+  },
+  {
+    "id": "C01",
+    "category": "loops_procedures",
+    "description": "Procedure definition with compound predicate (no self-recursion on 구하다)",
+    "source": "## 평균 구하기\n목록의 평균을 구하려면:\n1. 목록의 합을 구한다.\n2. 그 결과를 개수로 나누어 돌려준다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["함수 평균_구하기(목록) {", "합계(목록)", "나누기(_직전결과, 개수)", "반환 _직전결과"]
+  },
+  {
+    "id": "C02",
+    "category": "loops_procedures",
+    "description": "For-each loop with implicit possessive schema resolution (학생마다 이름을 -> 학생[\"이름\"])",
+    "source": "## 절차\n1. 학생마다 이름을 출력한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["학생들 각각에 대해 학생으로 {", "출력(학생[\"이름\"])"]
+  },
+  {
+    "id": "C03",
+    "category": "loops_procedures",
+    "description": "Range loop 1부터 10까지",
+    "source": "## 절차\n1. i가 1부터 10까지 i를 출력한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["i가 1부터 10까지 {", "출력(i)"]
+  },
+  {
+    "id": "C04",
+    "category": "loops_procedures",
+    "description": "Until loop -(으)ㄹ 때까지",
+    "source": "## 절차\n1. 수가 1 이하가 될 때까지 수를 2로 나눈다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["동안 (!(수 <= 1)) {", "나누기(수, 2)"]
+  },
+  {
+    "id": "C05",
+    "category": "loops_procedures",
+    "description": "While loop -는 동안",
+    "source": "## 절차\n1. 잔액이 0 초과인 동안 주문을 검증한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["동안 (잔액 > 0) {", "검증(주문)"]
+  },
+  {
+    "id": "C06",
+    "category": "loops_procedures",
+    "description": "Append to collection using 에 + 을/를",
+    "source": "## 절차\n1. 값을 목록에 넣는다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["목록에 덧붙인다(값)"]
+  },
+  {
+    "id": "C07",
+    "category": "loops_procedures",
+    "description": "Multi-step CI/workflow skill procedure",
+    "source": "## 배포 검증하기\n1. 보고서를 검증한다.\n2. 그 결과를 로그파일에 저장한다.\n3. 관리자에게 \"완료\"를 알린다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["검증(보고서)", "파일_쓰기(로그파일, _직전결과)", "알림_전송(관리자, \"완료\")"]
+  },
+  {
+    "id": "C08",
+    "category": "loops_procedures",
+    "description": "Return statement with explicit variable",
+    "source": "## 절차\n1. 결과를 돌려준다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["반환 결과"]
+  },
+  {
+    "id": "D01",
+    "category": "discourse_context",
+    "description": "Pipe chaining via -아서/-어서 passes prior result to next verb",
+    "source": "## 절차\n1. 점수들을 정렬해서 출력한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["_직전결과 = 점수들을 정렬한다", "출력(_직전결과)"]
+  },
+  {
+    "id": "D02",
+    "category": "discourse_context",
+    "description": "Sequential chaining via -고 inherits prior patient NP without stack contradiction",
+    "source": "## 절차\n1. 목록을 정렬하고 출력한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["목록을 정렬한다", "출력(목록)"]
+  },
+  {
+    "id": "D03",
+    "category": "discourse_context",
+    "description": "Demonstrative anaphora 그 결과 across sentences",
+    "source": "## 절차\n1. 목록의 평균을 구한다.\n2. 그 결과를 출력한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["_직전결과 = 평균(목록)", "출력(_직전결과)"]
+  },
+  {
+    "id": "D04",
+    "category": "discourse_context",
+    "description": "Topic neutralization 은/는 resolved unambiguously via slot elimination + type constraints",
+    "source": "## 절차\n1. 목록은 철수가 정렬한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["목록을 정렬한다"]
+  },
+  {
+    "id": "D05",
+    "category": "discourse_context",
+    "description": "Paragraph topic recovery when subject/patient omitted in follow-up sentence",
+    "source": "## 절차\n1. 보고서는 \"월간리포트\"이다.\n2. 검증한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["보고서 = \"월간리포트\"", "검증(보고서)"]
+  },
+  {
+    "id": "D06",
+    "category": "discourse_context",
+    "description": "Pipe chain with compound predicate 구해서 출력한다",
+    "source": "## 절차\n1. 점수들의 평균을 구해서 출력한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["_직전결과 = 평균(점수들)", "출력(_직전결과)"]
+  },
+  {
+    "id": "E01",
+    "category": "ambiguity_and_bounds",
+    "description": "Structural attachment ambiguity: 관형절 + 의 + 명사 MUST fail fast",
+    "source": "## 절차\n1. 철수가 좋아하는 영희의 친구를 출력한다.",
+    "expected_outcome": "AMBIGUITY_ERROR"
+  },
+  {
+    "id": "E02",
+    "category": "ambiguity_and_bounds",
+    "description": "Negation scope ambiguity across -고 clause MUST fail fast",
+    "source": "## 절차\n1. 목록을 정렬하고 출력하지 않는다.",
+    "expected_outcome": "AMBIGUITY_ERROR"
+  },
+  {
+    "id": "E03",
+    "category": "ambiguity_and_bounds",
+    "description": "Flat unindented nested if + 아니면 (dangling else) MUST fail fast",
+    "source": "## 절차\n1. 점수가 90 이상이면 점수가 95 이상이면 \"최우수\"를 출력한다. 아니면 \"보통\"을 출력한다.",
+    "expected_outcome": "AMBIGUITY_ERROR"
+  },
+  {
+    "id": "E04",
+    "category": "ambiguity_and_bounds",
+    "description": "Topic neutralization collision where both NPs match Person type MUST fail fast",
+    "source": "## 절차\n1. 철수는 영희가 민다.",
+    "expected_outcome": "AMBIGUITY_ERROR"
+  },
+  {
+    "id": "E05",
+    "category": "ambiguity_and_bounds",
+    "description": "Ambiguous schema attribute (시간 -> 생성시간 vs 수정시간) MUST fail fast",
+    "source": "## 절차\n1. 파일의 시간을 출력한다.",
+    "expected_outcome": "AMBIGUITY_ERROR"
+  },
+  {
+    "id": "E06",
+    "category": "ambiguity_and_bounds",
+    "description": "Missing mandatory argument with empty discourse stack MUST fail fast",
+    "source": "## 절차\n1. 출력한다.",
+    "expected_outcome": "COMPILE_ERROR"
+  },
+  {
+    "id": "E07",
+    "category": "ambiguity_and_bounds",
+    "description": "Unknown verb not in lexicon MUST fail with diagnostic (not silently dropped inside gate)",
+    "source": "## 절차\n1. 보고서를 검토한다.",
+    "expected_outcome": "UNKNOWN_VERB_ERROR"
+  },
+  {
+    "id": "E08",
+    "category": "ambiguity_and_bounds",
+    "description": "Qualitative judgment explicitly routed to Layer 3 sandboxed effect",
+    "source": "## 절차\n1. 보고서가 읽기 쉬운지 판단한다.",
+    "expected_outcome": "QUALITATIVE_EFFECT",
+    "expected_ksj_contains": ["판단한다(\"보고서가 읽기 쉬운지\")"]
+  },
+  {
+    "id": "E09",
+    "category": "ambiguity_and_bounds",
+    "description": "Typo in dangerous verb (삭제한다 -> 삭재한다) must NOT auto-execute; returns diagnostic only",
+    "source": "## 절차\n1. 로그파일을 삭재한다.",
+    "expected_outcome": "UNKNOWN_VERB_ERROR"
+  },
+  {
+    "id": "F01",
+    "category": "literate_gate_safety",
+    "description": "Descriptive prose with destructive verb outside gate MUST NOT execute",
+    "source": "# 소개\n이 도구는 오래된 파일을 삭제한다.",
+    "expected_outcome": "IGNORED_PROSE"
+  },
+  {
+    "id": "F02",
+    "category": "literate_gate_safety",
+    "description": "Background note mentioning assignment outside gate MUST NOT execute",
+    "source": "## 배경\n기본 합격선은 70이다.",
+    "expected_outcome": "IGNORED_PROSE"
+  },
+  {
+    "id": "F03",
+    "category": "literate_gate_safety",
+    "description": "Mixed document: prose ignored, only gated procedural block compiles",
+    "source": "# 개요\n이 스크립트는 오래된 파일을 삭제한다.\n\n## 절차\n1. 점수를 출력한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["출력(점수)"],
+    "expected_ksj_not_contains": ["파일_삭제"]
+  },
+  {
+    "id": "F04",
+    "category": "literate_gate_safety",
+    "description": "Explanatory paragraph describing conditional outside gate MUST NOT execute",
+    "source": "## 설명\n점수가 70 이상이면 \"합격\"을 출력한다.",
+    "expected_outcome": "IGNORED_PROSE"
+  },
+  {
+    "id": "F05",
+    "category": "literate_gate_safety",
+    "description": "Code block escape hatch inside procedural document passes through verbatim",
+    "source": "## 절차\n```ksj\nx = 10 + 20\n출력(x)\n```",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["x = 10 + 20", "출력(x)"]
+  },
+  {
+    "id": "G01",
+    "category": "phase2_stretch_unimplemented",
+    "description": "Stretch: adnominal filtering clause (합격인 점수만 골라서) — deferred to Phase 2",
+    "source": "## 절차\n1. 합격인 점수만 골라서 출력한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["걸러낸다"]
+  },
+  {
+    "id": "G02",
+    "category": "phase2_stretch_unimplemented",
+    "description": "Stretch: nominalized function value (-기) — deferred to Phase 2",
+    "source": "## 절차\n1. 두 배로 만들기를 점수들에 적용한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["변환한다"]
+  },
+  {
+    "id": "G03",
+    "category": "phase2_stretch_unimplemented",
+    "description": "Stretch: compound logical disjunction inside condition (-거나) — deferred to Phase 2",
+    "source": "## 절차\n1. 점수가 90 이상이거나 출석이 100 이상이면 \"우수\"를 출력한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["||"]
+  },
+  {
+    "id": "G04",
+    "category": "phase2_stretch_unimplemented",
+    "description": "Stretch: declarative predicate definition (점수가 70 이상이면 합격이다) — deferred to Phase 2",
+    "source": "## 절차\n1. 점수가 70 이상이면 합격이다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["합격이다 = 함수"]
+  },
+  {
+    "id": "G05",
+    "category": "phase2_stretch_unimplemented",
+    "description": "Stretch: compound particle 으로부터 with dynamic target — deferred to Phase 2",
+    "source": "## 절차\n1. 서버로부터 응답을 받아 저장한다.",
+    "expected_outcome": "COMPILED",
+    "expected_ksj_contains": ["파일_쓰기"]
+  }
+]

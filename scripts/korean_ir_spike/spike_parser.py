@@ -264,8 +264,14 @@ class KoreanProceduralCompiler:
                 i += 1
                 continue
 
-            # Markdown headings control the procedural gate
+            # Markdown headings control the procedural gate and close any open blocks/procedures
             if stripped.startswith("#"):
+                while block_stack:
+                    block_stack.pop()
+                    ksj_lines.append(" " * (len(block_stack) * 4 + (4 if proc_open else 0)) + "}")
+                if proc_open:
+                    ksj_lines.append("}")
+                    proc_open = False
                 heading_text = stripped.lstrip("#").strip()
                 if heading_text == "절차" or heading_text.endswith("하기") or heading_text.endswith("절차"):
                     in_gate = True

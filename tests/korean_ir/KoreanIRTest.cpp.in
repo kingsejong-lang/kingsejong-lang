@@ -1,0 +1,173 @@
+/**
+ * @file KoreanIRTest.cpp.in
+ * @brief Phase 1 GoogleTest acceptance contract for src/korean_ir/.
+ *
+ * Activation step during Phase 1 implementation:
+ *   mv tests/korean_ir/KoreanIRTest.cpp.in tests/KoreanIRTest.cpp
+ * CMakeLists.txt automatically discovers tests/*.cpp into kingsejong_tests.
+ */
+
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+#include "korean_ir/DomainSchema.h"
+#include "korean_ir/KoreanIRCompiler.h"
+#include "lexer/Lexer.h"
+#include "parser/Parser.h"
+#include "semantic/SemanticAnalyzer.h"
+#include "evaluator/Evaluator.h"
+#include "bytecode/Compiler.h"
+#include "bytecode/VM.h"
+#include "runtime/Environment.h"
+
+using namespace kingsejong::korean_ir;
+
+namespace {
+
+std::string readTextFile(const std::string& path)
+{
+    std::ifstream ifs(path);
+    EXPECT_TRUE(ifs.is_open()) << "Failed to open file: " << path;
+    std::stringstream ss;
+    ss << ifs.rdbuf();
+    return ss.str();
+}
+
+} // namespace
+
+class KoreanIRTest : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        schema_ = DomainSchema::loadFromFile("scripts/korean_ir_spike/schema.json");
+    }
+
+    DomainSchema schema_;
+};
+
+// V1: Full 50-case corpus parity against scripts/korean_ir_spike/corpus.json
+TEST_F(KoreanIRTest, V1_ShouldSatisfy50CaseCorpusGates)
+{
+    auto corpus = nlohmann::json::parse(readTextFile("scripts/korean_ir_spike/corpus.json"));
+    KoreanIRCompiler compiler(schema_, /*traceWorkflow=*/false);
+
+    int coreTotal = 0, corePass = 0;
+    int ambTotal = 0, ambPass = 0;
+    int proseTotal = 0, prosePass = 0;
+
+    for (const auto& item : corpus)
+    {
+        const std::string id = item.at("id").get<std::string>();
+        const std::string category = item.at("category").get<std::string>();
+        const std::string source = item.at("source").get<std::string>();
+        const std::string expected = item.at("expected_outcome").get<std::string>();
+
+        auto res = compiler.compileDocument(source);
+        bool ok = (outcomeToString(res.outcome) == expected);
+
+        if (ok && item.contains("expected_ksj_contains"))
+        {
+            for (const auto& needle : item.at("expected_ksj_contains"))
+            {
+                if (res.ksjCode.find(needle.get<std::string>()) == std::string::npos)
+                {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if (ok && item.contains("expected_ksj_not_contains"))
+        {
+            for (const auto& forbidden : item.at("expected_ksj_not_contains"))
+            {
+                if (res.ksjCode.find(forbidden.get<std::string>()) != std::string::npos)
+                {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+
+        if (expected == "COMPILED" && category != "phase2_stretch_unimplemented")
+        {
+            ++coreTotal;
+            if (ok) ++corePass;
+            EXPECT_TRUE(ok) << "Core case failed: " << id;
+        }
+        else if (expected == "IGNORED_PROSE")
+        {
+            ++proseTotal;
+            if (ok && res.ksjCode.empty()) ++prosePass;
+            EXPECT_TRUE(ok && res.ksjCode.empty()) << "Prose case failed: " << id;
+        }
+        else if (expected != "COMPILED")
+        {
+            ++ambTotal;
+            if (ok) ++ambPass;
+            EXPECT_TRUE(ok) << "Ambiguity/bounds case failed: " << id;
+        }
+    }
+
+    EXPECT_EQ(corePass, coreTotal);
+    EXPECT_EQ(ambPass, ambTotal);
+    EXPECT_EQ(prosePass, proseTotal);
+}
+
+// V2: Lowered Example 1 & Example 2 parse cleanly in core Lexer/Parser + SemanticAnalyzer
+TEST_F(KoreanIRTest, V2_LoweredExamplesParseAndValidateInCorePipeline)
+{
+    KoreanIRCompiler compiler(schema_, /*traceWorkflow=*/true);
+    for (const auto* fixture : {
+             "tests/korean_ir/fixtures/01_example1_possession.md",
+             "tests/korean_ir/fixtures/02_example2_pass_branch.md",
+             "tests/korean_ir/fixtures/03_example2_fail_trace.md",
+             "tests/korean_ir/fixtures/04_compound_proc_and_discourse.md",
+             "tests/korean_ir/fixtures/05_loops_and_schema.md",
+             "tests/korean_ir/fixtures/06_literate_prose_safety.md",
+         })
+    {
+        auto res = compiler.compileDocument(readTextFile(fixture));
+        ASSERT_EQ(res.outcome, CompileOutcome::COMPILED) << fixture;
+
+        kingsejong::lexer::Lexer lexer(res.ksjCode, fixture);
+        kingsejong::parser::Parser parser(lexer);
+        auto program = parser.parseProgram();
+        ASSERT_TRUE(parser.errors().empty()) << fixture;
+
+        kingsejong::semantic::SemanticAnalyzer sem;
+        EXPECT_TRUE(sem.analyze(program.get())) << fixture;
+    }
+}
+
+// V3: Lockfile SHA-256 determinism & 1-byte tamper rejection
+TEST_F(KoreanIRTest, V3_LockfileHashDeterminismAndTamperRejection)
+{
+    KoreanIRCompiler compiler(schema_, /*traceWorkflow=*/true);
+    const std::string src = readTextFile("tests/korean_ir/fixtures/01_example1_possession.md");
+    auto res1 = compiler.compileDocument(src);
+    auto res2 = compiler.compileDocument(src);
+
+    ASSERT_EQ(res1.outcome, CompileOutcome::COMPILED);
+    ASSERT_TRUE(res1.lockEntry.has_value());
+    EXPECT_EQ(res1.lockEntry->sourceSha256, res2.lockEntry->sourceSha256);
+    EXPECT_TRUE(compiler.verifyLock(src, *res1.lockEntry));
+    EXPECT_FALSE(compiler.verifyLock(src + " ", *res1.lockEntry));
+}
+
+// V5: Zero silent token drops & dangerous verb typo safety
+TEST_F(KoreanIRTest, V5_ZeroSilentDropsAndTypoNoAutoExec)
+{
+    KoreanIRCompiler compiler(schema_, /*traceWorkflow=*/false);
+
+    auto typo = compiler.compileDocument("## 절차\n1. 로그파일을 삭재한다.\n");
+    EXPECT_EQ(typo.outcome, CompileOutcome::UNKNOWN_VERB_ERROR);
+    ASSERT_FALSE(typo.errors.empty());
+    EXPECT_NE(typo.errors.front().find("삭제한다"), std::string::npos);
+
+    auto unbound = compiler.compileDocument("## 절차\n1. 서버로부터 응답을 받아 저장한다.\n");
+    EXPECT_EQ(unbound.outcome, CompileOutcome::COMPILE_ERROR);
+}

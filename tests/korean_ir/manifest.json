@@ -1,0 +1,96 @@
+{
+  "schema": "scripts/korean_ir_spike/schema.json",
+  "corpus": "scripts/korean_ir_spike/corpus.json",
+  "gates": {
+    "v1_core_min_pct": 100.0,
+    "v1_ambiguity_min_pct": 100.0,
+    "v1_prose_safety_pct": 100.0
+  },
+  "fixtures": [
+    {
+      "id": "F01_EXAMPLE1",
+      "file": "fixtures/01_example1_possession.md",
+      "expected_out": "expected/01_example1_possession.out",
+      "expected_exit": 0,
+      "flags": [],
+      "verify_vm_parity": true,
+      "verify_lock": true,
+      "verify_lint": true
+    },
+    {
+      "id": "F02_EXAMPLE2_PASS",
+      "file": "fixtures/02_example2_pass_branch.md",
+      "expected_out": "expected/02_example2_pass_branch.out",
+      "expected_exit": 0,
+      "flags": ["--trace-workflow"],
+      "verify_vm_parity": true,
+      "verify_lock": true,
+      "verify_lint": true
+    },
+    {
+      "id": "F03_EXAMPLE2_FAIL_TRACE",
+      "file": "fixtures/03_example2_fail_trace.md",
+      "expected_out": "expected/03_example2_fail_trace.out",
+      "expected_exit": 0,
+      "flags": ["--trace-workflow"],
+      "verify_vm_parity": true,
+      "verify_lock": true,
+      "verify_lint": true
+    },
+    {
+      "id": "F04_COMPOUND_PROC",
+      "file": "fixtures/04_compound_proc_and_discourse.md",
+      "expected_out": "expected/04_compound_proc_and_discourse.out",
+      "expected_exit": 0,
+      "flags": [],
+      "verify_vm_parity": true,
+      "verify_lock": true,
+      "verify_lint": true
+    },
+    {
+      "id": "F05_LOOPS_SCHEMA",
+      "file": "fixtures/05_loops_and_schema.md",
+      "expected_out": "expected/05_loops_and_schema.out",
+      "expected_exit": 0,
+      "flags": [],
+      "verify_vm_parity": true,
+      "verify_lock": false,
+      "verify_lint": true
+    },
+    {
+      "id": "F06_PROSE_SAFETY",
+      "file": "fixtures/06_literate_prose_safety.md",
+      "expected_out": "expected/06_literate_prose_safety.out",
+      "expected_exit": 0,
+      "flags": [],
+      "verify_vm_parity": true,
+      "verify_lock": true,
+      "verify_lint": true,
+      "must_not_emit": ["파일_삭제"]
+    },
+    {
+      "id": "F07_AMBIGUITY_REJECT",
+      "file": "fixtures/07_ambiguity_reject.md",
+      "expected_exit": 1,
+      "flags": [],
+      "expected_stderr_any": ["AMBIGUITY", "모호", "ambiguity"],
+      "expected_spike_outcome": "AMBIGUITY_ERROR"
+    },
+    {
+      "id": "F08_TYPO_NO_AUTOEXEC",
+      "file": "fixtures/08_typo_no_autoexec.md",
+      "expected_exit": 1,
+      "flags": [],
+      "expected_stderr_any": ["삭제한다"],
+      "expected_spike_outcome": "UNKNOWN_VERB_ERROR"
+    },
+    {
+      "id": "F09_QUALITATIVE_GATE",
+      "file": "fixtures/09_qualitative_gate.md",
+      "expected_exit": 1,
+      "flags": [],
+      "expected_stderr_any": ["판단한다", "qualitative", "비결정"],
+      "expected_spike_outcome": "QUALITATIVE_EFFECT"
+    }
+  ]
+}

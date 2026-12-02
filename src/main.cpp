@@ -34,6 +34,9 @@
 #include "formatter/FormatterConfig.h"
 #include "common/UTF8Utils.h"
 #include "common/ExecutionLimits.h"
+#include "korean_ir/DomainSchema.h"
+#include "korean_ir/KoreanIRCompiler.h"
+#include <nlohmann/json.hpp>
 
 /// 실행 파일 위치에서 유도한 모듈 검색 경로 (main 이 채운다)
 static std::vector<std::string> g_moduleSearchPaths;
@@ -70,37 +73,25 @@ static void collectModuleSearchPaths(const char* argv0)
 }
 
 /**
- * @brief 파일을 읽고 실행
- * @param filename 실행할 파일 경로
- * @param useVm 평가기 대신 바이트코드 VM 으로 실행할지
+ * @brief 소스 문자열을 파싱·분석·실행한다.
+ * @param source 실행할 KingSejong 소스 코드 문자열
+ * @param displayName 오류 출력과 모듈 경로 해석에 사용할 표시 이름
+ * @param useVm 평가기 대신 바이트코드 VM 으로 실행할지 여부
  * @return 종료 코드 (0: 성공, 1: 실패)
  */
-int executeFile(const std::string& filename, bool useVm = false)
+int executeSource(const std::string& source, const std::string& displayName, bool useVm = false)
 {
     // ErrorReporter 생성 및 기본 힌트 등록
     kingsejong::error::ErrorReporter errorReporter;
     errorReporter.registerDefaultHints();
 
-    // 1. 파일 읽기
-    std::ifstream file(filename);
-    if (!file.is_open())
-    {
-        std::cerr << "에러: 파일을 찾을 수 없습니다: " << filename << "\n";
-        return 1;
-    }
-
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    std::string source = buffer.str();
-    file.close();
-
     // 소스 코드 등록 (에러 메시지에서 사용)
-    errorReporter.registerSource(filename, source);
+    errorReporter.registerSource(displayName, source);
 
     try
     {
         // 2. Lexer (파일명 포함)
-        kingsejong::lexer::Lexer lexer(source, filename);
+        kingsejong::lexer::Lexer lexer(source, displayName);
 
         // 3. Parser
         kingsejong::parser::Parser parser(lexer);
@@ -117,7 +108,7 @@ int executeFile(const std::string& filename, bool useVm = false)
                 {
                     // 렉서의 열은 바이트 단위라 사람이 읽는 위치는 글자 단위로 바꾼다
                     int column = kingsejong::common::charColumnInSource(source, err.location.line, err.location.column);
-                    message = filename + ":" + std::to_string(err.location.line) + ":" +
+                    message = displayName + ":" + std::to_string(err.location.line) + ":" +
                               std::to_string(column) + ": " + message;
                 }
                 auto error = kingsejong::error::ParserError(message);
@@ -206,6 +197,30 @@ int executeFile(const std::string& filename, bool useVm = false)
         errorReporter.report(error);
         return 1;
     }
+}
+
+/**
+ * @brief 파일을 읽고 실행
+ * @param filename 실행할 파일 경로
+ * @param useVm 평가기 대신 바이트코드 VM 으로 실행할지
+ * @return 종료 코드 (0: 성공, 1: 실패)
+ */
+int executeFile(const std::string& filename, bool useVm = false)
+{
+    // 1. 파일 읽기
+    std::ifstream file(filename);
+    if (!file.is_open())
+    {
+        std::cerr << "에러: 파일을 찾을 수 없습니다: " << filename << "\n";
+        return 1;
+    }
+
+    std::stringstream buffer;
+    buffer << file.rdbuf();
+    std::string source = buffer.str();
+    file.close();
+
+    return executeSource(source, filename, useVm);
 }
 
 /**
@@ -635,6 +650,7 @@ void printHelp()
     std::cout << "서브커맨드:\n";
     std::cout << "  fmt             코드 포맷팅\n";
     std::cout << "  lint            코드 검사 (규칙 12개, .ksjlint.json 으로 설정)\n";
+    std::cout << "  workflow        한국어 마크다운 절차 컴파일·실행\n";
     std::cout << "\n";
     std::cout << "사용 예시:\n";
     std::cout << "  kingsejong                    REPL 모드로 실행\n";
@@ -716,6 +732,380 @@ void applyExecutionLimits(bool runsFile, const std::string& securityMode, long l
     }
 }
 
+namespace {
+
+void printWorkflowHelp()
+{
+    std::cout << "사용법: kingsejong workflow [옵션] <파일.md> [인자...]\n";
+    std::cout << "\n";
+    std::cout << "옵션:\n";
+    std::cout << "  -h, --help                이 도움말 메시지 출력\n";
+    std::cout << "  --schema 경로             도메인 스키마 JSON 파일 경로 지정\n";
+    std::cout << "  --emit-ksj                컴파일된 KingSejong 코드를 실행하지 않고 출력\n";
+    std::cout << "  --trace-workflow          조건 미충족 시 결정적 경고 로그 훅 삽입\n";
+    std::cout << "  --lock 경로               SHA-256 결정적 잠금 파일 생성\n";
+    std::cout << "  --verify-lock 경로        원본 SHA-256 을 잠금 파일과 검증한 뒤 실행\n";
+    std::cout << "  --allow-qualitative       Layer 3 비결정적 판단(`판단한다`) 실행 허용\n";
+    std::cout << "  --vm                      바이트코드 VM 으로 실행\n";
+    std::cout << "  --sandbox                 샌드박스 모드 적용\n";
+    std::cout << "  --untrusted               비신뢰 모드 적용\n";
+    std::cout << "  --allow-path 경로         샌드박스 추가 허용 경로 (여러 번 지정 가능)\n";
+    std::cout << "  --max-time 초             실행 시간 한도 (1 이상의 정수 초)\n";
+}
+
+bool readBinaryFile(const std::string& path, std::string& out)
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (fs::is_directory(path, ec))
+    {
+        return false;
+    }
+    std::ifstream ifs(path, std::ios::binary);
+    if (!ifs.is_open())
+    {
+        return false;
+    }
+    std::ostringstream oss;
+    oss << ifs.rdbuf();
+    if (ifs.bad())
+    {
+        return false;
+    }
+    out = oss.str();
+    return true;
+}
+
+std::string resolveDefaultSchemaPath()
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+
+    const std::vector<fs::path> directCandidates = {
+        fs::path("schema.json"),
+        fs::path("scripts") / "korean_ir_spike" / "schema.json",
+    };
+    for (const auto& candidate : directCandidates)
+    {
+        if (fs::is_regular_file(candidate, ec))
+        {
+            return candidate.string();
+        }
+        ec.clear();
+    }
+
+    for (const auto& dir : g_moduleSearchPaths)
+    {
+        const fs::path base(dir);
+        const std::vector<fs::path> searchCandidates = {
+            base / "scripts" / "korean_ir_spike" / "schema.json",
+            base / "schema.json",
+        };
+        for (const auto& candidate : searchCandidates)
+        {
+            if (fs::is_regular_file(candidate, ec))
+            {
+                return candidate.string();
+            }
+            ec.clear();
+        }
+    }
+    return {};
+}
+
+} // namespace
+
+/**
+ * @brief 한국어 마크다운 절차 워크플로우를 컴파일·검증·실행한다.
+ * @param argc 인자 개수
+ * @param argv 인자 배열 (`argv[1]` 은 `"workflow"`)
+ * @return 종료 코드 (0: 성공, 1: 실패)
+ */
+int runWorkflow(int argc, char* argv[])
+{
+    using kingsejong::korean_ir::CompileOutcome;
+    using kingsejong::korean_ir::CompileResult;
+    using kingsejong::korean_ir::DomainSchema;
+    using kingsejong::korean_ir::KoreanIRCompiler;
+    using kingsejong::korean_ir::lockEntryFromJson;
+    using kingsejong::korean_ir::lockEntryToJson;
+    using kingsejong::korean_ir::outcomeToString;
+
+    std::vector<std::string> args;
+    if (argc > 2)
+    {
+        args.assign(argv + 2, argv + argc);
+    }
+
+    std::string filename;
+    std::vector<std::string> programArgs;
+    std::string schemaPath;
+    bool hasSchema = false;
+    std::string lockPath;
+    bool hasLock = false;
+    std::string verifyLockPath;
+    bool hasVerifyLock = false;
+    bool emitKsj = false;
+    bool traceWorkflow = false;
+    bool allowQualitative = false;
+    bool vmMode = false;
+    std::string securityMode;
+    std::vector<std::string> allowPaths;
+    long long maxTimeSeconds = -1;
+
+    for (size_t i = 0; i < args.size(); ++i)
+    {
+        const std::string& arg = args[i];
+
+        if (arg == "--" && !filename.empty())
+        {
+            programArgs.insert(programArgs.end(), args.begin() + static_cast<std::ptrdiff_t>(i) + 1, args.end());
+            break;
+        }
+
+        if (arg == "-h" || arg == "--help")
+        {
+            printWorkflowHelp();
+            return 0;
+        }
+        if (arg == "--schema")
+        {
+            if (i + 1 >= args.size())
+            {
+                std::cerr << "에러: --schema 뒤에 스키마 파일 경로가 필요합니다.\n";
+                return 1;
+            }
+            schemaPath = args[++i];
+            hasSchema = true;
+        }
+        else if (arg == "--emit-ksj")
+        {
+            emitKsj = true;
+        }
+        else if (arg == "--trace-workflow")
+        {
+            traceWorkflow = true;
+        }
+        else if (arg == "--lock")
+        {
+            if (i + 1 >= args.size())
+            {
+                std::cerr << "에러: --lock 뒤에 잠금 파일 경로가 필요합니다.\n";
+                return 1;
+            }
+            lockPath = args[++i];
+            hasLock = true;
+        }
+        else if (arg == "--verify-lock")
+        {
+            if (i + 1 >= args.size())
+            {
+                std::cerr << "에러: --verify-lock 뒤에 잠금 파일 경로가 필요합니다.\n";
+                return 1;
+            }
+            verifyLockPath = args[++i];
+            hasVerifyLock = true;
+        }
+        else if (arg == "--allow-qualitative")
+        {
+            allowQualitative = true;
+        }
+        else if (arg == "--vm")
+        {
+            vmMode = true;
+        }
+        else if (arg == "--sandbox")
+        {
+            securityMode = "sandbox";
+        }
+        else if (arg == "--untrusted")
+        {
+            securityMode = "untrusted";
+        }
+        else if (arg == "--allow-path")
+        {
+            if (i + 1 >= args.size())
+            {
+                std::cerr << "에러: --allow-path 뒤에 경로가 필요합니다.\n";
+                return 1;
+            }
+            allowPaths.push_back(args[++i]);
+        }
+        else if (arg == "--max-time")
+        {
+            if (i + 1 >= args.size() || !parsePositiveSeconds(args[i + 1], maxTimeSeconds))
+            {
+                std::cerr << "에러: --max-time 뒤에 1 이상의 정수 초가 필요합니다.\n";
+                return 1;
+            }
+            ++i;
+        }
+        else if (!arg.empty() && arg[0] == '-')
+        {
+            std::cerr << "에러: 알 수 없는 옵션입니다: " << arg << "\n";
+            return 1;
+        }
+        else if (filename.empty())
+        {
+            filename = arg;
+        }
+        else
+        {
+            programArgs.push_back(arg);
+        }
+    }
+
+    if (filename.empty())
+    {
+        std::cerr << "에러: 실행할 워크플로우(.md) 파일을 지정해주세요.\n";
+        std::cerr << "사용법: kingsejong workflow [옵션] <파일.md> [인자...]\n";
+        return 1;
+    }
+
+    if (hasLock && hasVerifyLock)
+    {
+        std::cerr << "에러: --lock 과 --verify-lock 은 동시에 사용할 수 없습니다.\n";
+        return 1;
+    }
+
+    std::string source;
+    if (!readBinaryFile(filename, source))
+    {
+        std::cerr << "에러: 파일을 찾을 수 없습니다: " << filename << "\n";
+        return 1;
+    }
+
+    if (hasVerifyLock)
+    {
+        std::string lockRaw;
+        if (!readBinaryFile(verifyLockPath, lockRaw))
+        {
+            std::cerr << "에러: 잠금 파일을 찾을 수 없습니다: " << verifyLockPath << "\n";
+            return 1;
+        }
+
+        nlohmann::json lockJson;
+        try
+        {
+            lockJson = nlohmann::json::parse(lockRaw);
+        }
+        catch (const std::exception& e)
+        {
+            std::cerr << "에러: 잠금 파일 JSON 파싱에 실패했습니다 (" << verifyLockPath << "): " << e.what() << "\n";
+            return 1;
+        }
+
+        const auto lock = lockEntryFromJson(lockJson);
+        if (!lock.has_value())
+        {
+            std::cerr << "에러: 잘못된 형식의 잠금 파일입니다: " << verifyLockPath << "\n";
+            return 1;
+        }
+
+        if (!KoreanIRCompiler::verifyLock(source, *lock))
+        {
+            std::cerr << "에러: 잠금 파일의 SHA-256 해시가 원본 문서와 일치하지 않습니다: " << filename << "\n";
+            return 1;
+        }
+
+        if (!lock->deterministic && !allowQualitative)
+        {
+            std::cerr << "에러: 비결정적 판단(판단한다 / qualitative effect)은 --allow-qualitative 옵션 없이 실행할 수 없습니다.\n";
+            return 1;
+        }
+
+        if (emitKsj)
+        {
+            std::cout << lock->loweredKsj << "\n";
+            return 0;
+        }
+
+        applySecurityOptions(securityMode, allowPaths);
+        applyExecutionLimits(true, securityMode, maxTimeSeconds);
+        programArgs.insert(programArgs.begin(), filename);
+        kingsejong::evaluator::Builtin::setCommandLineArguments(programArgs);
+        return executeSource(lock->loweredKsj, filename, vmMode);
+    }
+
+    const std::string resolvedSchemaPath = hasSchema ? schemaPath : resolveDefaultSchemaPath();
+    if (resolvedSchemaPath.empty())
+    {
+        std::cerr << "에러: 도메인 스키마 파일을 찾을 수 없습니다. --schema 옵션으로 지정해주세요.\n";
+        return 1;
+    }
+
+    DomainSchema schema;
+    try
+    {
+        schema = DomainSchema::loadFromFile(resolvedSchemaPath);
+    }
+    catch (const std::exception& e)
+    {
+        std::cerr << "에러: 도메인 스키마 로드에 실패했습니다 (" << resolvedSchemaPath << "): " << e.what() << "\n";
+        return 1;
+    }
+
+    KoreanIRCompiler compiler(std::move(schema), traceWorkflow);
+    const CompileResult res = compiler.compileDocument(source);
+
+    if (res.outcome == CompileOutcome::AMBIGUITY_ERROR ||
+        res.outcome == CompileOutcome::UNKNOWN_VERB_ERROR ||
+        res.outcome == CompileOutcome::COMPILE_ERROR)
+    {
+        std::cerr << "에러 [" << outcomeToString(res.outcome) << "]:\n";
+        for (const auto& err : res.errors)
+        {
+            std::cerr << "  " << err << "\n";
+        }
+        return 1;
+    }
+
+    if (res.outcome == CompileOutcome::QUALITATIVE_EFFECT && !allowQualitative)
+    {
+        std::cerr << "에러: 비결정적 판단(판단한다 / qualitative effect)은 --allow-qualitative 옵션 없이 실행할 수 없습니다.\n";
+        return 1;
+    }
+
+    if (res.outcome == CompileOutcome::IGNORED_PROSE)
+    {
+        return 0;
+    }
+
+    if (hasLock)
+    {
+        if (!res.lockEntry.has_value())
+        {
+            std::cerr << "에러: 잠금 파일 데이터를 생성하지 못했습니다.\n";
+            return 1;
+        }
+        std::ofstream lockOut(lockPath, std::ios::binary);
+        if (!lockOut.is_open())
+        {
+            std::cerr << "에러: 잠금 파일을 쓸 수 없습니다: " << lockPath << "\n";
+            return 1;
+        }
+        lockOut << lockEntryToJson(*res.lockEntry).dump(2) << "\n";
+        lockOut.flush();
+        if (!lockOut.good())
+        {
+            std::cerr << "에러: 잠금 파일 쓰기에 실패했습니다: " << lockPath << "\n";
+            return 1;
+        }
+    }
+
+    if (emitKsj)
+    {
+        std::cout << res.ksjCode << "\n";
+        return 0;
+    }
+
+    applySecurityOptions(securityMode, allowPaths);
+    applyExecutionLimits(true, securityMode, maxTimeSeconds);
+    programArgs.insert(programArgs.begin(), filename);
+    kingsejong::evaluator::Builtin::setCommandLineArguments(programArgs);
+    return executeSource(res.ksjCode, filename, vmMode);
+}
+
 /**
  * @brief 프로그램 진입점
  * @param argc 인자 개수
@@ -738,6 +1128,10 @@ int main(int argc, char* argv[])
     if (!args.empty() && args[0] == "lint")
     {
         return runLinter(argc, argv);
+    }
+    if (!args.empty() && args[0] == "workflow")
+    {
+        return runWorkflow(argc, argv);
     }
 
     std::string filename;

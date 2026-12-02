@@ -88,6 +88,11 @@ set(LIB_SOURCES
     src/morphology/MorphologicalAnalyzer.cpp
     src/common/Logger.cpp
     src/common/StackGuard.cpp
+    src/korean_ir/Sha256.cpp
+    src/korean_ir/DiscourseContext.cpp
+    src/korean_ir/DomainSchema.cpp
+    src/korean_ir/InflectionNormalizer.cpp
+    src/korean_ir/KoreanIRCompiler.cpp
 )
 
 # 라이브러리 생성 (kingsejong_lib)
@@ -237,6 +242,12 @@ if(Python3_Interpreter_FOUND)
     )
     # 두 실행은 같은 작업 디렉터리에 예제가 만드는 파일(stdlib_io·json·os)을 공유하므로 동시에 돌리지 않는다.
     set_tests_properties(examples examples-vm PROPERTIES RESOURCE_LOCK examples-workdir)
+    add_test(
+        NAME korean-ir-phase1
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/korean_ir/verify_phase1.py
+                --interpreter $<TARGET_FILE:kingsejong>
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
 endif()
 
 # 스크립트 이름 뒤의 인자와 -- 뒤의 인자가 명령줄_인자() 로 넘어가는지 실제 바이너리로 본다

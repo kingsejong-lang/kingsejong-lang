@@ -163,6 +163,7 @@ make && ctest
 | [언어 레퍼런스](docs/LANGUAGE_REFERENCE.md) | 완전한 문법 가이드 |
 | [표준 라이브러리](docs/STDLIB_REFERENCE.md) | 250개 함수 레퍼런스 |
 | [로드맵](docs/ROADMAP.md) | 프로젝트 계획 및 버전 히스토리 |
+| [작업 플랜](docs/WORK_PLAN.md) | 활성 작업 계획 (트랙 A·B·C) |
 | [Linter 규칙](docs/LINTER_RULES.md) | 13개 규칙 설명 및 설정 |
 | [디버거 가이드](docs/DEBUGGER_GUIDE.md) | 디버거 사용법 |
 | [VS Code Extension](vscode-extension/README.md) | Extension 가이드 |
@@ -171,12 +172,8 @@ make && ctest
 
 ### 설계 문서
 
-- [프로젝트 개요](docs/design/PROJECT_OVERVIEW.md) - 목표와 전체 구조
 - [설계 철학](docs/design/LANGUAGE_DESIGN_PHILOSOPHY.md) - 한글 문법을 택한 이유
-- [기능 명세](docs/design/FEATURES.md) - 언어 기능 명세
-- [구현 상태](docs/design/IMPLEMENTATION.md) - 구현된 것과 남은 것
-- [메모리 풀링 설계](docs/design/MEMORY_POOLING_DESIGN.md) - 값 객체 메모리 전략
-- [Phase 9 리팩토링](docs/PHASE9_REFACTORING_PLAN.md) - 코드 품질 개선
+- [한국어 워크플로우 IR 아키텍처](docs/research/KOREAN_WORKFLOW_IR_ANALYSIS.md) - 한국어 절차문/워크플로우 IR 설계 및 검증 체계
 
 ---
 

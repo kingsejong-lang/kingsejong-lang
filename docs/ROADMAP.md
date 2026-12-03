@@ -4,7 +4,7 @@
 
 **최종 업데이트**: 2026-11-06
 **현재 버전**: v0.8.0 (다음 버전의 변경 사항은 [CHANGELOG.md](../CHANGELOG.md) 의 Unreleased 에 쌓인다)
-**중요 문서**: [프로젝트 개요](./design/PROJECT_OVERVIEW.md) | [기능 명세](./design/FEATURES.md) | [구현 상태](./design/IMPLEMENTATION.md) | [설계 철학](./design/LANGUAGE_DESIGN_PHILOSOPHY.md)
+**중요 문서**: [작업 플랜](./WORK_PLAN.md) | [설계 철학](./design/LANGUAGE_DESIGN_PHILOSOPHY.md) | [언어 레퍼런스](./LANGUAGE_REFERENCE.md)
 
 ---
 
@@ -87,7 +87,7 @@
 **릴리스 날짜**: 2026-11-03
 **마이그레이션**: [MIGRATION_v0.7.md](./MIGRATION_v0.7.md)
 
-**범위**: [kingsejong-examples](https://github.com/kingsejong-lang/kingsejong-examples) 를 쓰며 찾은 언어 문제와, C 의 libc 정도 되는 표준 라이브러리를 KingSejong 코드로 쓰는 데 필요한 결정([STDLIB_READINESS.md](./design/STDLIB_READINESS.md) 4장)을 담는다. 처음 v0.7.0 에 두었던 안정화·stdlib 확장·네이티브 확장 모듈 API 는 v0.8.0 범위로 옮겼다.
+**범위**: [kingsejong-examples](https://github.com/kingsejong-lang/kingsejong-examples) 를 쓰며 찾은 언어 문제와, C 의 libc 정도 되는 표준 라이브러리를 KingSejong 코드로 쓰는 데 필요한 결정(STDLIB_READINESS.md(git 이력) 4장)을 담는다. 처음 v0.7.0 에 두었던 안정화·stdlib 확장·네이티브 확장 모듈 API 는 v0.8.0 범위로 옮겼다.
 
 - ✅ 반복 제어 `중단` / `계속`
 - ✅ 정수 오버플로를 실행 오류로 정의하고 감싸 도는 내장 함수(`감싸더하기` 등) 추가
@@ -110,7 +110,7 @@
 **릴리스 날짜**: 2026-11-06
 **마이그레이션**: [MIGRATION_v0.8.md](./MIGRATION_v0.8.md)
 
-**범위**: C 의 libc 정도 되는 표준 라이브러리 일부를 KingSejong 코드로 다시 쓰고([STDLIB_READINESS.md](./design/STDLIB_READINESS.md) 6장), 그 과정에서 부딪힌 언어·도구 결함을 고친다. v0.8.0 범위로 옮겼던 안정화·네이티브 확장 모듈 API·stdlib 고도화는 v0.9.0 범위로 옮겼다.
+**범위**: C 의 libc 정도 되는 표준 라이브러리 일부를 KingSejong 코드로 다시 쓰고(STDLIB_READINESS.md(git 이력) 6장), 그 과정에서 부딪힌 언어·도구 결함을 고친다. v0.8.0 범위로 옮겼던 안정화·네이티브 확장 모듈 API·stdlib 고도화는 v0.9.0 범위로 옮겼다.
 
 - ✅ 문자열 인덱스, `문자코드`/`코드문자`, 비트 연산자와 `0x`·`0b`·`1e10` 리터럴, 요소 반복 `각각에 대해`, 비교 함수 정렬, `명령줄_인자`
 - ✅ KingSejong 코드로 쓴 stdlib 모듈 `char`, `bytes`, `convert`, `text`, `search`, `bigint`, `random`, `date`
@@ -345,11 +345,8 @@ GUI, 네트워크, 머신러닝 라이브러리를 추가하여 실용성을 높
 - [사용자 가이드](./USER_GUIDE.md) - 시작하기 및 레퍼런스
 - [튜토리얼](./TUTORIAL.md) - 단계별 학습 가이드
 - [설정 가이드](./CONFIG_GUIDE.md) - Linter/Formatter 설정
-- [프로젝트 개요](./design/PROJECT_OVERVIEW.md) - 목표와 전체 구조
-- [기능 명세](./design/FEATURES.md) - 언어 기능 명세
-- [구현 상태](./design/IMPLEMENTATION.md) - 구현된 것과 남은 것
+- [작업 플랜](./WORK_PLAN.md) - 활성 작업 계획 (트랙 A·B·C)
 - [설계 철학](./design/LANGUAGE_DESIGN_PHILOSOPHY.md) - 한글 문법을 택한 이유
-- [Phase 9 리팩토링 계획](./PHASE9_REFACTORING_PLAN.md) - 코드 품질 개선 계획
 
 ---
 

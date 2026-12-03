@@ -167,17 +167,13 @@ export default defineConfig({
           { text: '코딩 스타일', link: '/CODING_STYLE' },
           { text: 'C++ API 레퍼런스 (Doxygen)', link: API_REFERENCE },
           { text: '플레이그라운드 개발', link: '/PLAYGROUND_TUTORIAL' },
-          { text: 'Phase 9 리팩토링 계획', link: '/PHASE9_REFACTORING_PLAN' },
+          { text: '작업 플랜', link: '/WORK_PLAN' },
         ],
       },
       {
         text: '설계 문서',
         items: [
-          { text: '프로젝트 개요', link: '/design/PROJECT_OVERVIEW' },
           { text: '설계 철학', link: '/design/LANGUAGE_DESIGN_PHILOSOPHY' },
-          { text: '기능 명세', link: '/design/FEATURES' },
-          { text: '구현 상태', link: '/design/IMPLEMENTATION' },
-          { text: '메모리 풀링 설계', link: '/design/MEMORY_POOLING_DESIGN' },
         ],
       },
     ],

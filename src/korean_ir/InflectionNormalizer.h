@@ -88,7 +88,7 @@ public:
     static std::vector<std::string> splitEojeols(const std::string& text);
 
     /**
-     * @brief Strip a trailing Korean particle (2-char before 1-char), preserving bare quoted literals.
+     * @brief Strip a trailing Korean particle (compound, 2-char, before 1-char), preserving bare quoted literals.
      * @param token Single eojeol token.
      * @return SplitParticle containing base expression and stripped particle (empty if none).
      */

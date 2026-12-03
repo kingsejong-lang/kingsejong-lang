@@ -16,6 +16,7 @@ void DiscourseContext::reset()
     lastResult.reset();
     lastPatient.reset();
     loopEntity.reset();
+    definedPredicates.clear();
 }
 
 } // namespace korean_ir

@@ -1,0 +1,82 @@
+{
+  "schema": "scripts/korean_ir_spike/schema.json",
+  "corpus": "scripts/korean_ir_spike/corpus.json",
+  "gates": {
+    "V8": {
+      "corpus_ids": ["G04"],
+      "fixtures": ["P2_10_PREDICATE_FILTER"]
+    },
+    "V9": {
+      "corpus_ids": ["G01", "E01"],
+      "fixtures": ["P2_10_PREDICATE_FILTER"]
+    },
+    "V10": {
+      "corpus_ids": ["G02"],
+      "fixtures": ["P2_11_NOMINAL_APPLY", "P2_15_INVALID_NOMINAL"]
+    },
+    "V11": {
+      "corpus_ids": ["G03"],
+      "fixtures": ["P2_12_COMPOUND_CONDS", "P2_14_MIXED_BOOL_AMBIGUITY"]
+    },
+    "V12": {
+      "corpus_ids": ["G05", "E07", "E09"],
+      "fixtures": ["P2_13_COMPOUND_PARTICLE_FST"]
+    }
+  },
+  "fixtures": [
+    {
+      "id": "P2_10_PREDICATE_FILTER",
+      "file": "fixtures/10_phase2_predicate_filter.md",
+      "expected_out": "expected/10_phase2_predicate_filter.out",
+      "expected_exit": 0,
+      "flags": [],
+      "verify_vm_parity": true,
+      "verify_lock": true,
+      "verify_lint": true
+    },
+    {
+      "id": "P2_11_NOMINAL_APPLY",
+      "file": "fixtures/11_phase2_nominal_apply.md",
+      "expected_out": "expected/11_phase2_nominal_apply.out",
+      "expected_exit": 0,
+      "flags": [],
+      "verify_vm_parity": true,
+      "verify_lock": true,
+      "verify_lint": true
+    },
+    {
+      "id": "P2_12_COMPOUND_CONDS",
+      "file": "fixtures/12_phase2_compound_conditions.md",
+      "expected_out": "expected/12_phase2_compound_conditions.out",
+      "expected_exit": 0,
+      "flags": ["--trace-workflow"],
+      "verify_vm_parity": true,
+      "verify_lock": true,
+      "verify_lint": true
+    },
+    {
+      "id": "P2_13_COMPOUND_PARTICLE_FST",
+      "file": "fixtures/13_phase2_compound_particle_fst.md",
+      "expected_out": "expected/13_phase2_compound_particle_fst.out",
+      "expected_exit": 0,
+      "flags": [],
+      "verify_vm_parity": true,
+      "verify_lock": true,
+      "verify_lint": true
+    },
+    {
+      "id": "P2_14_MIXED_BOOL_AMBIGUITY",
+      "file": "fixtures/14_phase2_mixed_bool_ambiguity.md",
+      "expected_exit": 1,
+      "flags": [],
+      "expected_stderr_any": ["AMBIGUITY", "ambiguity", "모호"]
+    },
+    {
+      "id": "P2_15_INVALID_NOMINAL",
+      "file": "fixtures/15_phase2_invalid_nominal.md",
+      "expected_exit": 1,
+      "flags": [],
+      "expected_stderr_any": ["COMPILE_ERROR", "Nominal", "적용", "Unbound"]
+    }
+  ]
+}

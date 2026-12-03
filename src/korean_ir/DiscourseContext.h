@@ -8,6 +8,7 @@
  */
 
 #include <optional>
+#include <set>
 #include <string>
 
 namespace kingsejong {
@@ -15,7 +16,7 @@ namespace korean_ir {
 
 /**
  * @struct DiscourseContext
- * @brief Per-document discourse state tracking topic, last result, last patient, and active loop entity.
+ * @brief Per-document discourse state tracking topic, last result, last patient, loop entity, and predicates.
  */
 struct DiscourseContext
 {
@@ -23,6 +24,7 @@ struct DiscourseContext
     std::optional<std::string> lastResult;   ///< Temporary variable holding the previous clause/value result.
     std::optional<std::string> lastPatient;  ///< Most recent explicit patient/object NP for `-고` inheritance.
     std::optional<std::string> loopEntity;   ///< Active singular entity variable inside a `마다` loop body.
+    std::set<std::string> definedPredicates; ///< Predicate stems registered by declarative predicate definitions.
 
     /**
      * @brief Reset all discourse tracking slots to empty.

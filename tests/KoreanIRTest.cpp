@@ -169,7 +169,7 @@ TEST_F(KoreanIRTest, V5_ZeroSilentDropsAndTypoNoAutoExec)
     ASSERT_FALSE(typo.errors.empty());
     EXPECT_NE(typo.errors.front().find("삭제한다"), std::string::npos);
 
-    auto unbound = compiler.compileDocument("## 절차\n1. 서버로부터 응답을 받아 저장한다.\n");
+    auto unbound = compiler.compileDocument("## 절차\n1. 서버에게서 응답을 저장한다.\n");
     EXPECT_EQ(unbound.outcome, CompileOutcome::COMPILE_ERROR);
 }
 
@@ -267,6 +267,7 @@ TEST(KoreanIRUnitTest, DiscourseContextResetClearsAllSlots)
     ctx.lastResult = "_직전결과";
     ctx.lastPatient = "목록";
     ctx.loopEntity = "학생";
+    ctx.definedPredicates.insert("합격");
 
     ctx.reset();
 
@@ -274,6 +275,7 @@ TEST(KoreanIRUnitTest, DiscourseContextResetClearsAllSlots)
     EXPECT_FALSE(ctx.lastResult.has_value());
     EXPECT_FALSE(ctx.lastPatient.has_value());
     EXPECT_FALSE(ctx.loopEntity.has_value());
+    EXPECT_TRUE(ctx.definedPredicates.empty());
 }
 
 // Unit: lockEntryFromJson round-trip & malformed input rejection
@@ -323,4 +325,109 @@ TEST(KoreanIRUnitTest, LockEntryJsonValidationAndRoundTrip)
     nlohmann::json nonHexSha = validJson;
     nonHexSha["source_sha256"] = std::string(63, 'a') + "g";
     EXPECT_FALSE(lockEntryFromJson(nonHexSha).has_value());
+}
+
+// Phase 2 Full 50/50 Corpus Gate (V8-V12 + Phase 1 V1)
+TEST_F(KoreanIRTest, Phase2_ShouldPassAll50CorpusCases)
+{
+    auto corpus = nlohmann::json::parse(readTextFile("scripts/korean_ir_spike/corpus.json"));
+    KoreanIRCompiler compiler(schema_, /*traceWorkflow=*/false);
+
+    int passed = 0;
+    const int total = static_cast<int>(corpus.size());
+    for (const auto& item : corpus)
+    {
+        const std::string id = item.at("id").get<std::string>();
+        const std::string source = item.at("source").get<std::string>();
+        const std::string expected = item.at("expected_outcome").get<std::string>();
+
+        auto res = compiler.compileDocument(source);
+        bool ok = (outcomeToString(res.outcome) == expected);
+        if (ok && item.contains("expected_ksj_contains"))
+        {
+            for (const auto& needle : item.at("expected_ksj_contains"))
+            {
+                if (res.ksjCode.find(needle.get<std::string>()) == std::string::npos)
+                {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if (ok && item.contains("expected_ksj_not_contains"))
+        {
+            for (const auto& forbidden : item.at("expected_ksj_not_contains"))
+            {
+                if (res.ksjCode.find(forbidden.get<std::string>()) != std::string::npos)
+                {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        EXPECT_TRUE(ok) << "Corpus case failed: " << id;
+        if (ok)
+        {
+            ++passed;
+        }
+    }
+    EXPECT_EQ(passed, total);
+}
+
+// Phase 2 E2E Fixtures Parse & Semantic Validation (V8-V12)
+TEST_F(KoreanIRTest, Phase2_FixturesParseAndValidateInCorePipeline)
+{
+    KoreanIRCompiler compiler(schema_, /*traceWorkflow=*/true);
+    for (const auto* fixture : {
+             "tests/korean_ir/fixtures/10_phase2_predicate_filter.md",
+             "tests/korean_ir/fixtures/11_phase2_nominal_apply.md",
+             "tests/korean_ir/fixtures/12_phase2_compound_conditions.md",
+             "tests/korean_ir/fixtures/13_phase2_compound_particle_fst.md",
+         })
+    {
+        auto res = compiler.compileDocument(readTextFile(fixture));
+        ASSERT_EQ(res.outcome, CompileOutcome::COMPILED) << fixture;
+
+        kingsejong::lexer::Lexer lexer(res.ksjCode, fixture);
+        kingsejong::parser::Parser parser(lexer);
+        auto program = parser.parseProgram();
+        ASSERT_TRUE(parser.errors().empty()) << fixture;
+
+        kingsejong::semantic::SemanticAnalyzer sem;
+        EXPECT_TRUE(sem.analyze(program.get())) << fixture;
+    }
+
+    // Negative Phase 2 ambiguity & invalid nominalization guards
+    auto mixedBool = compiler.compileDocument(
+        readTextFile("tests/korean_ir/fixtures/14_phase2_mixed_bool_ambiguity.md"));
+    EXPECT_EQ(mixedBool.outcome, CompileOutcome::AMBIGUITY_ERROR);
+
+    auto invalidNom = compiler.compileDocument(
+        readTextFile("tests/korean_ir/fixtures/15_phase2_invalid_nominal.md"));
+    EXPECT_EQ(invalidNom.outcome, CompileOutcome::COMPILE_ERROR);
+}
+
+// Phase 2 Unit: Compound particles & FST inflection fallback
+TEST(KoreanIRUnitTest, Phase2CompoundParticlesAndFstInflections)
+{
+    const auto spFrom1 = InflectionNormalizer::stripParticle("서버로부터");
+    EXPECT_EQ(spFrom1.base, "서버");
+    EXPECT_EQ(spFrom1.particle, "로부터");
+
+    const auto spFrom2 = InflectionNormalizer::stripParticle("파일으로부터");
+    EXPECT_EQ(spFrom2.base, "파일");
+    EXPECT_EQ(spFrom2.particle, "으로부터");
+
+    const auto spFrom3 = InflectionNormalizer::stripParticle("관리자에게서");
+    EXPECT_EQ(spFrom3.base, "관리자");
+    EXPECT_EQ(spFrom3.particle, "에게서");
+
+    const auto fstSort = InflectionNormalizer::lookupInflection("정렬해");
+    ASSERT_TRUE(fstSort.has_value());
+    EXPECT_EQ(fstSort->lemma, "정렬하다");
+    EXPECT_EQ(fstSort->link, ClauseLink::PIPE_ASEO);
+
+    // Unknown stems and typos must never match FST fallback
+    EXPECT_FALSE(InflectionNormalizer::lookupInflection("검토해").has_value());
+    EXPECT_FALSE(InflectionNormalizer::lookupInflection("삭재한다").has_value());
 }

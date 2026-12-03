@@ -1109,7 +1109,78 @@ CompileResult KoreanIRCompiler::compileSentence(
                 }
 
                 const std::string consClean = InflectionNormalizer::stripTrailingDots(consRaw);
-                CompileResult consRes = compileClauseChain(consClean, discourse, pad + "    ");
+
+                // Phase 2 P2-1: Declarative predicate shorthand definition:
+                // "<param>(이|가) <cond>이면 <PredName>이다" (single bare identifier ending in 이다)
+                const auto consWords = splitWhitespaceTokens(consClean);
+                if (consWords.size() == 1 &&
+                    InflectionNormalizer::endsWith(consWords[0], "이다") &&
+                    consWords[0].size() > std::string_view("이다").size())
+                {
+                    const std::string predStem = stripSuffix(consWords[0], "이다");
+                    const auto condWords = splitWhitespaceTokens(condRaw);
+                    std::string paramName;
+                    if (!condWords.empty() &&
+                        InflectionNormalizer::isIdentifierToken(predStem) &&
+                        stripAnySuffix(condWords[0], {"이", "가", "은", "는"}, paramName) &&
+                        InflectionNormalizer::isIdentifierToken(paramName))
+                    {
+                        discourse.definedPredicates.insert(predStem);
+                        CompileResult res;
+                        res.outcome = CompileOutcome::COMPILED;
+                        res.ksjCode = pad + predStem + "이다 = 함수(" + paramName + ") { 반환 " + condKsj + " }";
+                        return res;
+                    }
+                }
+
+                // Conditional declarative assignment: "<cond>이면 <lhs>(은|는) <rhs>이다"
+                CompileResult consRes;
+                bool handledCondAssign = false;
+                if (consWords.size() >= 2 && InflectionNormalizer::endsWith(consClean, "이다"))
+                {
+                    const auto consSpans = whitespaceTokenSpans(consClean);
+                    for (size_t ci = 0; ci + 1 < consSpans.size(); ++ci)
+                    {
+                        size_t pLen = 0;
+                        if (InflectionNormalizer::endsWith(consWords[ci], "은") &&
+                            (ci > 0 || consWords[ci].size() > std::string_view("은").size()))
+                        {
+                            pLen = std::string_view("은").size();
+                        }
+                        else if (InflectionNormalizer::endsWith(consWords[ci], "는") &&
+                                 (ci > 0 || consWords[ci].size() > std::string_view("는").size()))
+                        {
+                            pLen = std::string_view("는").size();
+                        }
+                        if (pLen > 0)
+                        {
+                            const std::string lhsRaw = InflectionNormalizer::trim(
+                                std::string_view(consClean).substr(0, consSpans[ci].second - pLen));
+                            const std::string rhsFull = InflectionNormalizer::trim(
+                                std::string_view(consClean).substr(consSpans[ci + 1].first));
+                            if (!lhsRaw.empty() &&
+                                InflectionNormalizer::endsWith(rhsFull, "이다") &&
+                                rhsFull.size() > std::string_view("이다").size())
+                            {
+                                const std::string rhsRaw = InflectionNormalizer::trim(stripSuffix(rhsFull, "이다"));
+                                if (!rhsRaw.empty())
+                                {
+                                    const std::string lhs = resolveLhsExpression(lhsRaw);
+                                    const std::string rhs = normalizeRhsValue(rhsRaw, schema_);
+                                    consRes.outcome = CompileOutcome::COMPILED;
+                                    consRes.ksjCode = pad + "    " + lhs + " = " + rhs;
+                                    handledCondAssign = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!handledCondAssign)
+                {
+                    consRes = compileClauseChain(consClean, discourse, pad + "    ");
+                }
                 if (consRes.outcome != CompileOutcome::COMPILED)
                 {
                     return consRes;
@@ -1203,102 +1274,182 @@ std::optional<CompileResult> KoreanIRCompiler::parseConditionClause(
     const std::string c = InflectionNormalizer::trim(condRaw);
     const auto words = splitWhitespaceTokens(c);
 
-    // Case 1: Domain exam/threshold receive frame:
-    // "<agent>(이|가|은|는) <domain>에서 <N><unit> <comp>(을|를)? (받는다면|받으면)"
-    if (words.size() == 5 && (words[4] == "받는다면" || words[4] == "받으면"))
-    {
-        std::string agent;
-        std::string domain;
-        const auto qty = InflectionNormalizer::splitNumberUnit(words[2]);
-
-        std::string compWord = words[3];
-        std::string strippedComp;
-        if (stripAnySuffix(words[3], {"을", "를"}, strippedComp))
+    auto parseAtomic = [this, &condRaw](const std::vector<std::string>& atomWords,
+                                        std::string& atomOut) -> std::optional<CompileResult> {
+        // Case 1: Domain exam/threshold receive frame:
+        // "<agent>(이|가|은|는) <domain>에서 <N><unit> <comp>(을|를)? (받는다면|받으면|받)"
+        if (atomWords.size() == 5 &&
+            (atomWords[4] == "받는다면" || atomWords[4] == "받으면" || atomWords[4] == "받"))
         {
-            compWord = strippedComp;
-        }
-        const auto compOp = InflectionNormalizer::comparisonOp(compWord);
+            std::string agent;
+            std::string domain;
+            const auto qty = InflectionNormalizer::splitNumberUnit(atomWords[2]);
 
-        if (stripAnySuffix(words[0], {"이", "가", "은", "는"}, agent) &&
-            InflectionNormalizer::isIdentifierToken(agent) &&
-            InflectionNormalizer::endsWith(words[1], "에서") &&
-            words[1].size() > std::string_view("에서").size() &&
-            qty.has_value() &&
-            compOp.has_value())
-        {
-            domain = stripSuffix(words[1], "에서");
-            if (InflectionNormalizer::isIdentifierToken(domain))
+            std::string compWord = atomWords[3];
+            std::string strippedComp;
+            if (stripAnySuffix(atomWords[3], {"을", "를"}, strippedComp))
             {
-                const auto attr = schema_.resolveUnitAttr(qty->unit);
-                if (!attr.has_value())
-                {
-                    return makeError(
-                        CompileOutcome::COMPILE_ERROR,
-                        "Unknown unit '" + qty->unit + "' in condition.");
-                }
-                const auto path = schema_.resolveSchemaPath(agent, domain, *attr);
-                if (!path.has_value())
-                {
-                    return makeError(
-                        CompileOutcome::COMPILE_ERROR,
-                        "No schema path for (" + agent + ", " + domain + ", " + *attr + ").");
-                }
-                outExpr = *path + " " + *compOp + " " + qty->number;
-                return std::nullopt;
+                compWord = strippedComp;
             }
-        }
-    }
+            const auto compOp = InflectionNormalizer::comparisonOp(compWord);
 
-    // Case 2: Simple comparison: "<subj>(이|가|은|는) <num>[<unit>] <comp>(이면|이|가|인)?"
-    if (words.size() == 3)
-    {
-        std::string subj;
-        if (stripAnySuffix(words[0], {"이", "가", "은", "는"}, subj) &&
-            InflectionNormalizer::isIdentifierToken(subj))
-        {
-            std::optional<std::string> num;
-            if (isNumberToken(words[1]))
+            if (stripAnySuffix(atomWords[0], {"이", "가", "은", "는"}, agent) &&
+                InflectionNormalizer::isIdentifierToken(agent) &&
+                InflectionNormalizer::endsWith(atomWords[1], "에서") &&
+                atomWords[1].size() > std::string_view("에서").size() &&
+                qty.has_value() &&
+                compOp.has_value())
             {
-                num = words[1];
-            }
-            else if (const auto qty = InflectionNormalizer::splitNumberUnit(words[1]); qty.has_value())
-            {
-                num = qty->number;
-            }
-
-            if (num.has_value())
-            {
-                std::string compWord = words[2];
-                std::string strippedComp;
-                if (stripAnySuffix(words[2], {"이면", "이", "가", "인"}, strippedComp))
+                domain = stripSuffix(atomWords[1], "에서");
+                if (InflectionNormalizer::isIdentifierToken(domain))
                 {
-                    compWord = strippedComp;
-                }
-                if (const auto compOp = InflectionNormalizer::comparisonOp(compWord); compOp.has_value())
-                {
-                    outExpr = subj + " " + *compOp + " " + *num;
+                    const auto attr = schema_.resolveUnitAttr(qty->unit);
+                    if (!attr.has_value())
+                    {
+                        return makeError(
+                            CompileOutcome::COMPILE_ERROR,
+                            "Unknown unit '" + qty->unit + "' in condition.");
+                    }
+                    const auto path = schema_.resolveSchemaPath(agent, domain, *attr);
+                    if (!path.has_value())
+                    {
+                        return makeError(
+                            CompileOutcome::COMPILE_ERROR,
+                            "No schema path for (" + agent + ", " + domain + ", " + *attr + ").");
+                    }
+                    atomOut = *path + " " + *compOp + " " + qty->number;
                     return std::nullopt;
                 }
             }
         }
-    }
 
-    // Case 3: Predicate verb condition (e.g., "목록이 비었으면")
-    const auto tokens = InflectionNormalizer::splitEojeols(c);
-    if (!tokens.empty())
-    {
-        const auto infl = InflectionNormalizer::lookupInflection(tokens.back());
-        if (infl.has_value() && infl->lemma == "비다" && tokens.size() >= 2)
+        // Case 2: Simple comparison: "<subj>(이|가|은|는) <num>[<unit>] <comp>(이면|이|가|인)?"
+        if (atomWords.size() == 3)
         {
-            const auto split = InflectionNormalizer::stripParticle(tokens.front());
-            outExpr = "길이(" + split.base + ") == 0";
-            return std::nullopt;
+            std::string subj;
+            if (stripAnySuffix(atomWords[0], {"이", "가", "은", "는"}, subj) &&
+                InflectionNormalizer::isIdentifierToken(subj))
+            {
+                std::optional<std::string> num;
+                if (isNumberToken(atomWords[1]))
+                {
+                    num = atomWords[1];
+                }
+                else if (const auto qty = InflectionNormalizer::splitNumberUnit(atomWords[1]); qty.has_value())
+                {
+                    num = qty->number;
+                }
+
+                if (num.has_value())
+                {
+                    std::string compWord = atomWords[2];
+                    std::string strippedComp;
+                    if (stripAnySuffix(atomWords[2], {"이면", "이", "가", "인"}, strippedComp))
+                    {
+                        compWord = strippedComp;
+                    }
+                    if (const auto compOp = InflectionNormalizer::comparisonOp(compWord); compOp.has_value())
+                    {
+                        atomOut = subj + " " + *compOp + " " + *num;
+                        return std::nullopt;
+                    }
+                }
+            }
         }
+
+        // Case 3: Predicate verb condition (e.g., "목록이 비었으면", "목록이 비었")
+        if (atomWords.size() >= 2)
+        {
+            const std::string& lastTok = atomWords.back();
+            const auto infl = InflectionNormalizer::lookupInflection(lastTok);
+            if ((infl.has_value() && infl->lemma == "비다") || lastTok == "비었")
+            {
+                const auto split = InflectionNormalizer::stripParticle(atomWords.front());
+                atomOut = "길이(" + split.base + ") == 0";
+                return std::nullopt;
+            }
+        }
+
+        return makeError(
+            CompileOutcome::COMPILE_ERROR,
+            "Unsupported condition clause: '" + condRaw + "'");
+    };
+
+    // Detect Phase 2 compound boolean connectives (-거나/이거나, -이고/-고)
+    bool hasOr = false;
+    bool hasAnd = false;
+    std::vector<std::vector<std::string>> subClauses;
+    std::vector<std::string> current;
+
+    for (size_t i = 0; i < words.size(); ++i)
+    {
+        const std::string& w = words[i];
+        if (i + 1 < words.size())
+        {
+            std::string stem;
+            if (stripAnySuffix(w, {"이거나", "거나"}, stem) && !stem.empty())
+            {
+                hasOr = true;
+                current.push_back(stem);
+                subClauses.push_back(std::move(current));
+                current.clear();
+                continue;
+            }
+            if (stripAnySuffix(w, {"이고"}, stem) && !stem.empty())
+            {
+                hasAnd = true;
+                current.push_back(stem);
+                subClauses.push_back(std::move(current));
+                current.clear();
+                continue;
+            }
+            if (stripAnySuffix(w, {"고"}, stem) &&
+                (InflectionNormalizer::comparisonOp(stem).has_value() || stem == "비었" || stem == "받"))
+            {
+                hasAnd = true;
+                current.push_back(stem);
+                subClauses.push_back(std::move(current));
+                current.clear();
+                continue;
+            }
+        }
+        current.push_back(w);
+    }
+    if (!current.empty())
+    {
+        subClauses.push_back(std::move(current));
     }
 
-    return makeError(
-        CompileOutcome::COMPILE_ERROR,
-        "Unsupported condition clause: '" + condRaw + "'");
+    if (hasOr && hasAnd)
+    {
+        return makeError(
+            CompileOutcome::AMBIGUITY_ERROR,
+            "Boolean precedence ambiguity: mixing disjunction ('-거나') and conjunction ('-이고') "
+            "in a single flat condition. Split into indented steps to disambiguate.");
+    }
+
+    if (hasOr || hasAnd)
+    {
+        const std::string op = hasOr ? " || " : " && ";
+        std::string combined;
+        for (size_t idx = 0; idx < subClauses.size(); ++idx)
+        {
+            std::string atomExpr;
+            if (auto err = parseAtomic(subClauses[idx], atomExpr); err.has_value())
+            {
+                return err;
+            }
+            if (idx > 0)
+            {
+                combined += op;
+            }
+            combined += "(" + atomExpr + ")";
+        }
+        outExpr = combined;
+        return std::nullopt;
+    }
+
+    return parseAtomic(words, outExpr);
 }
 
 CompileResult KoreanIRCompiler::compileClauseChain(
@@ -1384,6 +1535,252 @@ CompileResult KoreanIRCompiler::lowerSingleClause(
     DiscourseContext& discourse,
     const std::string& pad) const
 {
+    // Phase 2 P2-2: Adnominal filtering clause with 고르다:
+    // "[<coll> 중] (<Pred>인 | <num>[<unit>] <comp>인) <elem>만 고른다/골라서/고르고"
+    if (lemma == "고르다")
+    {
+        std::string explicitColl;
+        size_t startIdx = 0;
+        if (argTokens.size() >= 4 && argTokens[1] == "중" &&
+            InflectionNormalizer::isIdentifierToken(argTokens[0]))
+        {
+            explicitColl = argTokens[0];
+            startIdx = 2;
+        }
+
+        if (argTokens.size() <= startIdx + 1)
+        {
+            return makeError(
+                CompileOutcome::COMPILE_ERROR,
+                "Invalid adnominal filter clause for '고르다': expected '[<coll> 중] <condition>인 <elem>만'.");
+        }
+
+        const std::string& lastArg = argTokens.back();
+        if (!InflectionNormalizer::endsWith(lastArg, "만") ||
+            lastArg.size() <= std::string_view("만").size())
+        {
+            return makeError(
+                CompileOutcome::COMPILE_ERROR,
+                "Adnominal filter target must end with delimiting particle '만': '" + lastArg + "'.");
+        }
+        const std::string elemName = stripSuffix(lastArg, "만");
+        if (!InflectionNormalizer::isIdentifierToken(elemName))
+        {
+            return makeError(
+                CompileOutcome::COMPILE_ERROR,
+                "Invalid filter element identifier: '" + elemName + "'.");
+        }
+
+        const std::string coll = !explicitColl.empty()
+            ? explicitColl
+            : (InflectionNormalizer::endsWith(elemName, "들") ? elemName : elemName + "들");
+
+        const size_t condCount = (argTokens.size() - 1) - startIdx;
+        std::string predExpr;
+        if (condCount == 1)
+        {
+            const std::string& modTok = argTokens[startIdx];
+            if (!InflectionNormalizer::endsWith(modTok, "인") ||
+                modTok.size() <= std::string_view("인").size())
+            {
+                return makeError(
+                    CompileOutcome::COMPILE_ERROR,
+                    "Unsupported adnominal modifier for '고르다': '" + modTok + "'.");
+            }
+            const std::string predStem = stripSuffix(modTok, "인");
+            if (!InflectionNormalizer::isIdentifierToken(predStem))
+            {
+                return makeError(
+                    CompileOutcome::COMPILE_ERROR,
+                    "Invalid predicate stem in adnominal filter: '" + predStem + "'.");
+            }
+            predExpr = predStem + "이다";
+        }
+        else if (condCount == 2)
+        {
+            const std::string& numTok = argTokens[startIdx];
+            const std::string& cmpTok = argTokens[startIdx + 1];
+            std::optional<std::string> num;
+            if (isNumberToken(numTok))
+            {
+                num = numTok;
+            }
+            else if (const auto qty = InflectionNormalizer::splitNumberUnit(numTok); qty.has_value())
+            {
+                num = qty->number;
+            }
+            if (!num.has_value() ||
+                !InflectionNormalizer::endsWith(cmpTok, "인") ||
+                cmpTok.size() <= std::string_view("인").size())
+            {
+                return makeError(
+                    CompileOutcome::COMPILE_ERROR,
+                    "Unsupported comparison adnominal filter for '고르다'.");
+            }
+            const std::string compStem = stripSuffix(cmpTok, "인");
+            const auto op = InflectionNormalizer::comparisonOp(compStem);
+            if (!op.has_value())
+            {
+                return makeError(
+                    CompileOutcome::COMPILE_ERROR,
+                    "Unknown comparison noun in adnominal filter: '" + compStem + "'.");
+            }
+            predExpr = "함수(_항목) { 반환 _항목 " + *op + " " + *num + " }";
+        }
+        else
+        {
+            return makeError(
+                CompileOutcome::COMPILE_ERROR,
+                "Unsupported multi-token adnominal modifier in '고르다' clause (zero silent drops).");
+        }
+
+        discourse.lastResult = "_직전결과";
+        discourse.lastPatient = coll;
+        CompileResult res;
+        res.outcome = CompileOutcome::COMPILED;
+        res.ksjCode = pad + "_직전결과 = " + coll + InflectionNormalizer::selectEulReul(coll) +
+                      " 걸러낸다(" + predExpr + ")";
+        return res;
+    }
+
+    // Phase 2 P2-3: Nominalized function value (-기) applied via 적용하다:
+    // "<nominal_fn>(을|를) <coll>에 적용한다" or "<coll>에 <nominal_fn>(을|를) 적용한다"
+    if (lemma == "적용하다")
+    {
+        std::string targetColl;
+        std::vector<std::string> fnTokens;
+        for (const auto& tok : argTokens)
+        {
+            const auto sp = InflectionNormalizer::stripParticle(tok);
+            if (sp.particle == "에")
+            {
+                if (!targetColl.empty())
+                {
+                    return makeError(
+                        CompileOutcome::COMPILE_ERROR,
+                        "Multiple target collections ('에') in '적용하다' clause.");
+                }
+                targetColl = sp.base;
+            }
+            else
+            {
+                fnTokens.push_back(tok);
+            }
+        }
+
+        if (targetColl.empty() || !InflectionNormalizer::isIdentifierToken(targetColl))
+        {
+            return makeError(
+                CompileOutcome::COMPILE_ERROR,
+                "Missing or invalid target collection ('에') for '적용하다'.");
+        }
+        if (fnTokens.empty())
+        {
+            return makeError(
+                CompileOutcome::COMPILE_ERROR,
+                "Missing nominalized function argument ('-기') for '적용하다'.");
+        }
+
+        const auto lastSp = InflectionNormalizer::stripParticle(fnTokens.back());
+        if ((lastSp.particle != "을" && lastSp.particle != "를") ||
+            !InflectionNormalizer::endsWith(lastSp.base, "기") ||
+            lastSp.base.size() <= std::string_view("기").size())
+        {
+            return makeError(
+                CompileOutcome::COMPILE_ERROR,
+                "Nominal function argument for '적용하다' must end with '-기(을/를)': '" + fnTokens.back() + "'.");
+        }
+
+        const std::string& lastBase = lastSp.base;
+        std::string fnExpr;
+
+        if (fnTokens.size() == 1)
+        {
+            if (!InflectionNormalizer::isIdentifierToken(lastBase))
+            {
+                return makeError(
+                    CompileOutcome::COMPILE_ERROR,
+                    "Invalid named nominal function identifier for '적용하다': '" + lastBase + "'.");
+            }
+            fnExpr = lastBase;
+        }
+        else if (fnTokens.size() == 3 && fnTokens[1] == "배로" && lastBase == "만들기")
+        {
+            std::string factor;
+            if (fnTokens[0] == "두")
+            {
+                factor = "2";
+            }
+            else if (fnTokens[0] == "세")
+            {
+                factor = "3";
+            }
+            else if (fnTokens[0] == "네")
+            {
+                factor = "4";
+            }
+            else if (isNumberToken(fnTokens[0]))
+            {
+                factor = fnTokens[0];
+            }
+            else
+            {
+                return makeError(
+                    CompileOutcome::COMPILE_ERROR,
+                    "Nominal scale multiplier not recognized for '적용하다': '" + fnTokens[0] + "'.");
+            }
+            fnExpr = "함수(_항목) { 반환 _항목 * " + factor + " }";
+        }
+        else if (fnTokens.size() == 2)
+        {
+            const auto opArg = InflectionNormalizer::stripParticle(fnTokens[0]);
+            std::optional<std::string> num;
+            if (isNumberToken(opArg.base))
+            {
+                num = opArg.base;
+            }
+            else if (const auto qty = InflectionNormalizer::splitNumberUnit(opArg.base); qty.has_value())
+            {
+                num = qty->number;
+            }
+
+            if (num.has_value())
+            {
+                if (lastBase == "더하기" && (opArg.particle == "을" || opArg.particle == "를"))
+                {
+                    fnExpr = "함수(_항목) { 반환 _항목 + " + *num + " }";
+                }
+                else if (lastBase == "빼기" && (opArg.particle == "을" || opArg.particle == "를"))
+                {
+                    fnExpr = "함수(_항목) { 반환 _항목 - " + *num + " }";
+                }
+                else if (lastBase == "곱하기" && (opArg.particle == "을" || opArg.particle == "를"))
+                {
+                    fnExpr = "함수(_항목) { 반환 _항목 * " + *num + " }";
+                }
+                else if (lastBase == "나누기" && (opArg.particle == "로" || opArg.particle == "으로"))
+                {
+                    fnExpr = "함수(_항목) { 반환 _항목 / " + *num + " }";
+                }
+            }
+        }
+
+        if (fnExpr.empty())
+        {
+            return makeError(
+                CompileOutcome::COMPILE_ERROR,
+                "Nominal function phrase not recognized for '적용하다' (zero silent drops).");
+        }
+
+        discourse.lastResult = "_직전결과";
+        discourse.lastPatient = targetColl;
+        CompileResult res;
+        res.outcome = CompileOutcome::COMPILED;
+        res.ksjCode = pad + "_직전결과 = " + targetColl + InflectionNormalizer::selectEulReul(targetColl) +
+                      " 변환한다(" + fnExpr + ")";
+        return res;
+    }
+
     struct NounPhrase
     {
         std::string expr;
@@ -1452,17 +1849,22 @@ CompileResult KoreanIRCompiler::lowerSingleClause(
         idx += 1;
     }
 
-    // Select most specific compound frame by (verb, objectHead)
+    // Select most specific compound frame by (verb, objectHead, present case particles)
     std::vector<std::string> objHeads;
+    std::vector<std::string> caseParticles;
     for (const auto& np : nps)
     {
         if ((np.particle == "을" || np.particle == "를") && !np.rawHead.empty())
         {
             objHeads.push_back(np.rawHead);
         }
+        if (!np.particle.empty() && np.particle != "은" && np.particle != "는")
+        {
+            caseParticles.push_back(np.particle);
+        }
     }
 
-    const CompoundFrame* frame = schema_.findMatchingFrame(lemma, objHeads);
+    const CompoundFrame* frame = schema_.findMatchingFrame(lemma, objHeads, caseParticles);
     if (frame == nullptr)
     {
         return makeError(
@@ -1715,7 +2117,9 @@ CompileResult KoreanIRCompiler::lowerSingleClause(
         (frame->id == "compute_sum") ||
         (frame->id == "divide_values") ||
         (frame->id == "read_from_file") ||
-        (frame->id == "verify_target");
+        (frame->id == "verify_target") ||
+        (frame->id == "receive_from_service") ||
+        (frame->id == "apply_transform");
 
     CompileResult res;
     res.outcome = CompileOutcome::COMPILED;

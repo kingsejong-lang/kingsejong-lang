@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -28,6 +29,10 @@ constexpr uint32_t kHangulSyllableEnd = 0xD7A3u;
 constexpr uint32_t kChoTag = 0x110000u;
 constexpr uint32_t kJungTag = 0x120000u;
 constexpr uint32_t kJongTag = 0x130000u;
+
+constexpr std::array<std::string_view, 4> kParticlesCompound = {
+    "으로부터", "로부터", "에게서", "한테서"
+};
 
 constexpr std::array<std::string_view, 7> kParticles2 = {
     "에서", "으로", "에게", "부터", "까지", "마다", "보다"
@@ -200,6 +205,19 @@ const std::map<std::string, InflectionEntry>& inflectionTable()
         {"받는다", {"받다", ClauseLink::FINAL}},
         {"받는다면", {"받다", ClauseLink::COND}},
         {"받으면", {"받다", ClauseLink::COND}},
+        {"받아", {"받다", ClauseLink::PIPE_ASEO}},
+        {"받아서", {"받다", ClauseLink::PIPE_ASEO}},
+        {"받고", {"받다", ClauseLink::SEQ_GO}},
+        // 고르다 (르 불규칙)
+        {"고른다", {"고르다", ClauseLink::FINAL}},
+        {"골라", {"고르다", ClauseLink::PIPE_ASEO}},
+        {"골라서", {"고르다", ClauseLink::PIPE_ASEO}},
+        {"고르고", {"고르다", ClauseLink::SEQ_GO}},
+        // 적용하다
+        {"적용한다", {"적용하다", ClauseLink::FINAL}},
+        {"적용해서", {"적용하다", ClauseLink::PIPE_ASEO}},
+        {"적용해", {"적용하다", ClauseLink::PIPE_ASEO}},
+        {"적용하고", {"적용하다", ClauseLink::SEQ_GO}},
         // 사다
         {"산다", {"사다", ClauseLink::FINAL}},
         {"사다", {"사다", ClauseLink::FINAL}},
@@ -272,17 +290,48 @@ const std::map<std::string, InflectionEntry>& inflectionTable()
     return kTable;
 }
 
+const std::set<std::string>& registeredHadaStems()
+{
+    static const std::set<std::string> kStems = {
+        "구", "정렬", "더", "저장", "삭제", "출력", "검증", "기록", "변환", "중단", "적용"
+    };
+    return kStems;
+}
+
+std::optional<InflectionEntry> lookupViaFst(const std::string& surface)
+{
+    const auto& hadaStems = registeredHadaStems();
+    constexpr std::array<std::pair<std::string_view, ClauseLink>, 4> kHadaEndings = {{
+        {"해서", ClauseLink::PIPE_ASEO},
+        {"하고", ClauseLink::SEQ_GO},
+        {"한다", ClauseLink::FINAL},
+        {"해", ClauseLink::PIPE_ASEO},
+    }};
+    for (const auto& [ending, link] : kHadaEndings)
+    {
+        if (surface.size() > ending.size() && InflectionNormalizer::endsWith(surface, ending))
+        {
+            const std::string stem = surface.substr(0, surface.size() - ending.size());
+            if (hadaStems.find(stem) != hadaStems.end())
+            {
+                return InflectionEntry{stem + "하다", link};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 std::optional<InflectionEntry> InflectionNormalizer::lookupInflection(const std::string& surface)
 {
     const auto& table = inflectionTable();
     const auto it = table.find(surface);
-    if (it == table.end())
+    if (it != table.end())
     {
-        return std::nullopt;
+        return it->second;
     }
-    return it->second;
+    return lookupViaFst(surface);
 }
 
 std::vector<std::string> InflectionNormalizer::knownInflections()
@@ -361,6 +410,14 @@ SplitParticle InflectionNormalizer::stripParticle(const std::string& token)
         (token.back() == '"' || token.back() == '\''))
     {
         return SplitParticle{token, ""};
+    }
+
+    for (std::string_view p : kParticlesCompound)
+    {
+        if (token.size() > p.size() && endsWith(token, p))
+        {
+            return SplitParticle{token.substr(0, token.size() - p.size()), std::string(p)};
+        }
     }
 
     for (std::string_view p : kParticles2)

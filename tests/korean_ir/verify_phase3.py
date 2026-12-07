@@ -149,10 +149,10 @@ def verify_v15(interpreter: Path, tmp_dir: Path) -> List[str]:
     if rc_inv_vm == 0:
         errs.append("19_phase3_constraint_violation.md (VM): expected non-zero exit, got 0")
 
-    # Security: '파일을 삭제하지 않는다.' must block deletion of sentinel file in /tmp
+    # Security: '파일을 삭제하지 않는다.' must block deletion of sentinel file
     sb_template = (TEST_DIR / "fixtures" / "20_phase3_sandbox_constraint.md").read_text(encoding="utf-8")
     with tempfile.NamedTemporaryFile(
-        mode="w", prefix="ksj_p3_sentinel_", suffix=".txt", dir="/tmp", delete=False, encoding="utf-8"
+        mode="w", prefix="ksj_p3_sentinel_", suffix=".txt", dir=tmp_dir, delete=False, encoding="utf-8"
     ) as tf:
         tf.write("SENTINEL_UNTOUCHED")
         sentinel_path = Path(tf.name)
@@ -160,7 +160,7 @@ def verify_v15(interpreter: Path, tmp_dir: Path) -> List[str]:
     try:
         sb_md = tmp_dir / "20_sandbox_run.md"
         sb_md.write_text(
-            sb_template.replace("/tmp/ksj_phase3_sentinel.txt", str(sentinel_path)),
+            sb_template.replace("/tmp/ksj_phase3_sentinel.txt", sentinel_path.as_posix()),
             encoding="utf-8",
         )
         for mode_label, extra_flags in [("Evaluator", []), ("VM", ["--vm"])]:

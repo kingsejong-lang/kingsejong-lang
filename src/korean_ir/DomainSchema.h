@@ -4,11 +4,12 @@
  * @file DomainSchema.h
  * @brief Domain entity ontology, unit-to-attribute mappings, and compound case-frame registry.
  * @author KingSejong Team
- * @date 2026-12-02
+ * @date 2026-12-07
  */
 
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -43,11 +44,12 @@ struct CompoundFrame
     std::vector<std::string> requiredSlots;                                    ///< Mandatory slot names required before lowering.
     std::vector<std::pair<std::string, std::vector<std::string>>> slots;       ///< Ordered (slotName, allowedParticles) pairs.
     std::map<std::string, std::string> slotTypes;                              ///< Optional semantic type constraint per slot name.
+    bool privileged = false;                                                   ///< True if this action requires sandbox privileges and must never be auto-corrected.
 };
 
 /**
  * @class DomainSchema
- * @brief Loads and queries domain entities, units, ambiguous attributes, and compound predicate frames.
+ * @brief Loads, mutates, and queries domain entities, units, ambiguous attributes, and compound predicate frames.
  */
 class DomainSchema
 {
@@ -72,6 +74,50 @@ public:
      * @throws std::runtime_error If required schema fields are missing or malformed.
      */
     static DomainSchema loadFromJson(const nlohmann::json& j);
+
+    /**
+     * @brief Build a minimal built-in fallback schema usable without filesystem access (e.g., WASM or LSP).
+     * @return Minimal DomainSchema containing core procedural frames and common entities.
+     */
+    static DomainSchema loadMinimalEmbedded();
+
+    /**
+     * @brief Register or replace a compound predicate frame dynamically (e.g., from a user procedure definition).
+     * @param frame CompoundFrame to insert; prioritized ahead of existing frames with the same verb.
+     */
+    void registerFrame(CompoundFrame frame);
+
+    /**
+     * @brief Register or replace a domain entity definition dynamically.
+     * @param name Entity identifier name.
+     * @param def Entity definition metadata.
+     */
+    void registerEntity(std::string name, EntityDef def);
+
+    /**
+     * @brief Return all registered verb dictionary lemmas across all compound frames.
+     * @return Sorted set of verb lemma strings.
+     */
+    std::set<std::string> registeredVerbs() const;
+
+    /**
+     * @brief Return all registered compound predicate frames in lookup priority order.
+     * @return Const reference to the frame vector.
+     */
+    const std::vector<CompoundFrame>& frames() const { return frames_; }
+
+    /**
+     * @brief Return all registered domain entities keyed by name.
+     * @return Const reference to the entity map.
+     */
+    const std::map<std::string, EntityDef>& entities() const { return entities_; }
+
+    /**
+     * @brief Check whether any frame for the given verb lemma is marked privileged (file/network/process mutation).
+     * @param verb Verb dictionary lemma (e.g., "삭제하다").
+     * @return true if the verb has privileged frames.
+     */
+    bool isPrivilegedVerb(const std::string& verb) const;
 
     /**
      * @brief Resolve a measurement unit (e.g., "점") to its canonical attribute name (e.g., "점수").
@@ -138,7 +184,7 @@ private:
     std::map<std::string, EntityDef> entities_;                         ///< Registered domain entities keyed by name.
     std::map<std::string, std::string> unitToAttr_;                     ///< Unit noun to canonical attribute mapping.
     std::map<std::string, std::vector<std::string>> ambiguousAttrs_;    ///< Ambiguous attribute to disambiguation candidates.
-    std::vector<CompoundFrame> frames_;                                 ///< Registered compound predicate frames in JSON order.
+    std::vector<CompoundFrame> frames_;                                 ///< Registered compound predicate frames in lookup order.
 };
 
 } // namespace korean_ir

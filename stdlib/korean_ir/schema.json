@@ -1,0 +1,8892 @@
+{
+  "entities": {
+    "철수": {
+      "type": "Person",
+      "attrs": [
+        "사과",
+        "국어시험",
+        "수학시험",
+        "점수",
+        "이름"
+      ]
+    },
+    "영희": {
+      "type": "Person",
+      "attrs": [
+        "사과",
+        "국어시험",
+        "점수",
+        "이름"
+      ]
+    },
+    "학생": {
+      "type": "Person",
+      "attrs": [
+        "이름",
+        "점수",
+        "국어시험",
+        "학년"
+      ]
+    },
+    "국어시험": {
+      "type": "Exam",
+      "attrs": [
+        "점수",
+        "등급"
+      ]
+    },
+    "수학시험": {
+      "type": "Exam",
+      "attrs": [
+        "점수",
+        "등급"
+      ]
+    },
+    "시험": {
+      "type": "Exam",
+      "attrs": [
+        "점수",
+        "등급"
+      ]
+    },
+    "파일": {
+      "type": "File",
+      "attrs": [
+        "경로",
+        "크기",
+        "내용",
+        "줄"
+      ]
+    },
+    "로그파일": {
+      "type": "File",
+      "attrs": [
+        "경로",
+        "크기",
+        "내용",
+        "줄"
+      ]
+    },
+    "서버": {
+      "type": "Service",
+      "attrs": [
+        "상태",
+        "응답시간",
+        "포트"
+      ]
+    },
+    "보고서": {
+      "type": "Document",
+      "attrs": [
+        "제목",
+        "내용",
+        "작성자"
+      ]
+    },
+    "주문": {
+      "type": "Order",
+      "attrs": [
+        "금액",
+        "상태",
+        "고객"
+      ]
+    },
+    "목록": {
+      "type": "Collection",
+      "attrs": [
+        "길이",
+        "합",
+        "평균"
+      ]
+    },
+    "점수들": {
+      "type": "Collection",
+      "attrs": [
+        "길이",
+        "합",
+        "평균"
+      ]
+    },
+    "학생들": {
+      "type": "Collection",
+      "element": "학생",
+      "attrs": [
+        "길이"
+      ]
+    },
+    "모든_학생": {
+      "type": "Collection",
+      "element": "학생",
+      "attrs": [
+        "길이"
+      ]
+    }
+  },
+  "unit_to_attr": {
+    "점": "점수",
+    "개": "개수",
+    "초": "응답시간",
+    "원": "금액",
+    "명": "인원"
+  },
+  "ambiguous_attrs": {
+    "시간": [
+      "생성시간",
+      "수정시간"
+    ]
+  },
+  "compound_frames": [
+    {
+      "id": "state_possess",
+      "verb": "가지다_보유",
+      "object_head": "*",
+      "slots": {
+        "owner": [
+          "은",
+          "는",
+          "이",
+          "가"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "kind": "state_assign"
+    },
+    {
+      "id": "exam_receive_threshold",
+      "verb": "받다",
+      "object_head": "*",
+      "slots": {
+        "agent": [
+          "이",
+          "가",
+          "은",
+          "는"
+        ],
+        "domain": [
+          "에서"
+        ],
+        "threshold": [
+          "을",
+          "를"
+        ]
+      },
+      "kind": "domain_threshold"
+    },
+    {
+      "id": "receive_from_service",
+      "verb": "받다",
+      "object_head": "*",
+      "slots": {
+        "source": [
+          "으로부터",
+          "로부터"
+        ],
+        "target": [
+          "을",
+          "를"
+        ]
+      },
+      "slot_types": {
+        "source": "Service"
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "call": "응답_받기({source})"
+    },
+    {
+      "id": "apply_transform",
+      "verb": "적용하다",
+      "object_head": "*",
+      "slots": {
+        "fn": [
+          "을",
+          "를"
+        ],
+        "target": [
+          "에"
+        ]
+      },
+      "required": [
+        "fn",
+        "target"
+      ],
+      "call": "{target}{target_eul} 변환한다({fn})"
+    },
+    {
+      "id": "buy_for_group",
+      "verb": "사다",
+      "object_head": "햄버거",
+      "slots": {
+        "recipient": [
+          "에게"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "kind": "workflow_protocol",
+      "steps": [
+        "all_햄버거 = 햄버거_사기(길이({recipient}))",
+        "햄버거_전달하기(all_햄버거, {recipient})"
+      ]
+    },
+    {
+      "id": "compute_average",
+      "verb": "구하다",
+      "object_head": "평균",
+      "slots": {
+        "source": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "call": "평균({source})"
+    },
+    {
+      "id": "compute_sum",
+      "verb": "구하다",
+      "object_head": "합",
+      "slots": {
+        "source": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "call": "합계({source})"
+    },
+    {
+      "id": "sort_collection",
+      "verb": "정렬하다",
+      "object_head": "*",
+      "slots": {
+        "agent": [
+          "이",
+          "가"
+        ],
+        "patient": [
+          "을",
+          "를"
+        ]
+      },
+      "slot_types": {
+        "agent": "Person",
+        "patient": "Collection"
+      },
+      "required": [
+        "patient"
+      ],
+      "call": "{patient}{patient_eul} 정렬한다"
+    },
+    {
+      "id": "divide_values",
+      "verb": "나누다",
+      "object_head": "*",
+      "slots": {
+        "dividend": [
+          "을",
+          "를"
+        ],
+        "divisor": [
+          "로",
+          "으로"
+        ]
+      },
+      "required": [
+        "dividend",
+        "divisor"
+      ],
+      "call": "나누기({dividend}, {divisor})"
+    },
+    {
+      "id": "add_values",
+      "verb": "더하다",
+      "object_head": "*",
+      "slots": {
+        "base": [
+          "에",
+          "와",
+          "과"
+        ],
+        "delta": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "base",
+        "delta"
+      ],
+      "call": "더하기({base}, {delta})"
+    },
+    {
+      "id": "append_item",
+      "verb": "넣다",
+      "object_head": "*",
+      "slots": {
+        "item": [
+          "을",
+          "를"
+        ],
+        "target": [
+          "에"
+        ]
+      },
+      "required": [
+        "item",
+        "target"
+      ],
+      "call": "{target}에 덧붙인다({item})"
+    },
+    {
+      "id": "read_from_file",
+      "verb": "읽다",
+      "object_head": "*",
+      "slots": {
+        "source": [
+          "에서"
+        ],
+        "target": [
+          "을",
+          "를"
+        ]
+      },
+      "slot_types": {
+        "source": "File"
+      },
+      "required": [
+        "source"
+      ],
+      "call": "줄별_읽기({source})"
+    },
+    {
+      "id": "save_value",
+      "verb": "저장하다",
+      "object_head": "*",
+      "slots": {
+        "content": [
+          "을",
+          "를"
+        ],
+        "dest": [
+          "에"
+        ]
+      },
+      "required": [
+        "content"
+      ],
+      "call": "파일_쓰기({dest_or_default}, {content})",
+      "privileged": true
+    },
+    {
+      "id": "delete_file",
+      "verb": "삭제하다",
+      "object_head": "*",
+      "slots": {
+        "target": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "target"
+      ],
+      "call": "파일_삭제({target})",
+      "privileged": true
+    },
+    {
+      "id": "print_value",
+      "verb": "출력하다",
+      "object_head": "*",
+      "slots": {
+        "value": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "출력({value})"
+    },
+    {
+      "id": "return_value",
+      "verb": "돌려주다",
+      "object_head": "*",
+      "slots": {
+        "value": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "kind": "return"
+    },
+    {
+      "id": "verify_target",
+      "verb": "검증하다",
+      "object_head": "*",
+      "slots": {
+        "target": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "target"
+      ],
+      "call": "검증({target})"
+    },
+    {
+      "id": "log_event",
+      "verb": "기록하다",
+      "object_head": "*",
+      "slots": {
+        "message": [
+          "을",
+          "를"
+        ],
+        "dest": [
+          "에"
+        ]
+      },
+      "required": [
+        "message"
+      ],
+      "call": "로그_기록({message})"
+    },
+    {
+      "id": "notify_target",
+      "verb": "알리다",
+      "object_head": "*",
+      "slots": {
+        "recipient": [
+          "에게"
+        ],
+        "message": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "message"
+      ],
+      "call": "알림_전송({recipient_or_default}, {message})"
+    },
+    {
+      "id": "convert_type",
+      "verb": "변환하다",
+      "object_head": "*",
+      "slots": {
+        "value": [
+          "을",
+          "를"
+        ],
+        "target_type": [
+          "로",
+          "으로"
+        ]
+      },
+      "required": [
+        "value",
+        "target_type"
+      ],
+      "call": "{value}{value_eul} {target_type}{target_type_ro} 변환한다"
+    },
+    {
+      "id": "halt_workflow",
+      "verb": "중단하다",
+      "object_head": "*",
+      "slots": {
+        "target": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "중단",
+      "privileged": true
+    },
+    {
+      "id": "push_person",
+      "verb": "밀다",
+      "object_head": "*",
+      "slots": {
+        "agent": [
+          "이",
+          "가"
+        ],
+        "patient": [
+          "을",
+          "를"
+        ]
+      },
+      "slot_types": {
+        "agent": "Person",
+        "patient": "Person"
+      },
+      "required": [
+        "agent",
+        "patient"
+      ],
+      "call": "밀기({agent}, {patient})"
+    },
+    {
+      "id": "empty_predicate",
+      "verb": "비다",
+      "object_head": "*",
+      "slots": {
+        "subject": [
+          "이",
+          "가",
+          "은",
+          "는"
+        ]
+      },
+      "required": [
+        "subject"
+      ],
+      "call": "길이({subject}) == 0"
+    },
+    {
+      "id": "qualitative_judge",
+      "verb": "판단하다",
+      "object_head": "*",
+      "slots": {
+        "subject": [
+          "을",
+          "를",
+          "이",
+          "가"
+        ]
+      },
+      "kind": "qualitative_effect"
+    },
+    {
+      "id": "builtin_error_print",
+      "verb": "출력하다",
+      "object_head": "오류",
+      "slots": {
+        "value": [
+          "의",
+          "에",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "오류_출력({value})"
+    },
+    {
+      "id": "builtin_cli_args",
+      "verb": "가져오다",
+      "object_head": "명령줄_인자",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "명령줄_인자()"
+    },
+    {
+      "id": "builtin_input",
+      "verb": "입력받다",
+      "object_head": "사용자_입력",
+      "slots": {
+        "prompt": [
+          "으로",
+          "로",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "입력({prompt})"
+    },
+    {
+      "id": "builtin_type",
+      "verb": "구하다",
+      "object_head": "타입",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "타입({value})"
+    },
+    {
+      "id": "builtin_length",
+      "verb": "구하다",
+      "object_head": "길이",
+      "slots": {
+        "source": [
+          "의",
+          "에서",
+          "로부터",
+          "으로부터"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "source"
+      ],
+      "call": "길이({source})"
+    },
+    {
+      "id": "builtin_substring",
+      "verb": "추출하다",
+      "object_head": "부분문자열",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "start": [
+          "부터"
+        ],
+        "end": [
+          "까지"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "start",
+        "end"
+      ],
+      "call": "부분문자열({text}, {start}, {end})"
+    },
+    {
+      "id": "builtin_contains",
+      "verb": "확인하다",
+      "object_head": "포함_여부",
+      "slots": {
+        "source": [
+          "에",
+          "에서"
+        ],
+        "item": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "source",
+        "item"
+      ],
+      "call": "포함({source}, {item})"
+    },
+    {
+      "id": "builtin_append",
+      "verb": "추가하다",
+      "object_head": "원소",
+      "slots": {
+        "target": [
+          "에"
+        ],
+        "item": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "target",
+        "item"
+      ],
+      "call": "추가({target}, {item})"
+    },
+    {
+      "id": "builtin_dict_keys",
+      "verb": "추출하다",
+      "object_head": "딕셔너리_키",
+      "slots": {
+        "source": [
+          "의",
+          "에서",
+          "로부터",
+          "으로부터"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "source"
+      ],
+      "call": "딕셔너리_키들({source})"
+    },
+    {
+      "id": "builtin_dict_values",
+      "verb": "추출하다",
+      "object_head": "딕셔너리_값",
+      "slots": {
+        "source": [
+          "의",
+          "에서",
+          "로부터",
+          "으로부터"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "source"
+      ],
+      "call": "딕셔너리_값들({source})"
+    },
+    {
+      "id": "builtin_dict_has",
+      "verb": "확인하다",
+      "object_head": "딕셔너리_키",
+      "slots": {
+        "source": [
+          "에",
+          "에서"
+        ],
+        "key": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "source",
+        "key"
+      ],
+      "call": "딕셔너리_포함({source}, {key})"
+    },
+    {
+      "id": "builtin_split",
+      "verb": "분리하다",
+      "object_head": "문자열",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "sep": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "sep"
+      ],
+      "call": "분리({text}, {sep})"
+    },
+    {
+      "id": "builtin_find",
+      "verb": "찾다",
+      "object_head": "위치",
+      "slots": {
+        "text": [
+          "에서",
+          "의"
+        ],
+        "pattern": [
+          "와",
+          "과",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "pattern"
+      ],
+      "call": "찾기({text}, {pattern})"
+    },
+    {
+      "id": "builtin_replace",
+      "verb": "치환하다",
+      "object_head": "문자열",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "old": [
+          "에서",
+          "부터"
+        ],
+        "new": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "old",
+        "new"
+      ],
+      "call": "바꾸기({text}, {old}, {new})"
+    },
+    {
+      "id": "builtin_upper",
+      "verb": "변환하다",
+      "object_head": "대문자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "대문자({value})"
+    },
+    {
+      "id": "builtin_lower",
+      "verb": "변환하다",
+      "object_head": "소문자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "소문자({value})"
+    },
+    {
+      "id": "builtin_char_code",
+      "verb": "구하다",
+      "object_head": "문자코드",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "문자코드({value})"
+    },
+    {
+      "id": "builtin_code_char",
+      "verb": "변환하다",
+      "object_head": "코드문자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "코드문자({value})"
+    },
+    {
+      "id": "builtin_to_int",
+      "verb": "변환하다",
+      "object_head": "정수",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "정수({value})"
+    },
+    {
+      "id": "builtin_to_float",
+      "verb": "변환하다",
+      "object_head": "실수",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "실수({value})"
+    },
+    {
+      "id": "builtin_to_str",
+      "verb": "변환하다",
+      "object_head": "문자열",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "문자열({value})"
+    },
+    {
+      "id": "builtin_round",
+      "verb": "계산하다",
+      "object_head": "반올림",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "반올림({value})"
+    },
+    {
+      "id": "builtin_ceil",
+      "verb": "계산하다",
+      "object_head": "올림",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "올림({value})"
+    },
+    {
+      "id": "builtin_floor",
+      "verb": "계산하다",
+      "object_head": "내림",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "내림({value})"
+    },
+    {
+      "id": "builtin_abs",
+      "verb": "구하다",
+      "object_head": "절대값",
+      "slots": {
+        "source": [
+          "의",
+          "에서",
+          "로부터",
+          "으로부터"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "source"
+      ],
+      "call": "절대값({source})"
+    },
+    {
+      "id": "builtin_sqrt",
+      "verb": "구하다",
+      "object_head": "제곱근",
+      "slots": {
+        "source": [
+          "의",
+          "에서",
+          "로부터",
+          "으로부터"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "source"
+      ],
+      "call": "제곱근({source})"
+    },
+    {
+      "id": "builtin_pow",
+      "verb": "계산하다",
+      "object_head": "제곱",
+      "slots": {
+        "base": [
+          "의"
+        ],
+        "exp": [
+          "로",
+          "으로",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "base",
+        "exp"
+      ],
+      "call": "제곱({base}, {exp})"
+    },
+    {
+      "id": "builtin_wrap_add",
+      "verb": "계산하다",
+      "object_head": "감싸더하기",
+      "slots": {
+        "a": [
+          "와",
+          "과"
+        ],
+        "b": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "감싸더하기({a}, {b})"
+    },
+    {
+      "id": "builtin_wrap_sub",
+      "verb": "계산하다",
+      "object_head": "감싸빼기",
+      "slots": {
+        "a": [
+          "에서"
+        ],
+        "b": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "감싸빼기({a}, {b})"
+    },
+    {
+      "id": "builtin_wrap_mul",
+      "verb": "계산하다",
+      "object_head": "감싸곱하기",
+      "slots": {
+        "a": [
+          "와",
+          "과"
+        ],
+        "b": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "감싸곱하기({a}, {b})"
+    },
+    {
+      "id": "builtin_file_read",
+      "verb": "읽다",
+      "object_head": "파일_내용",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일_읽기({path})"
+    },
+    {
+      "id": "builtin_file_write",
+      "verb": "쓰다",
+      "object_head": "파일_내용",
+      "slots": {
+        "path": [
+          "에"
+        ],
+        "content": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path",
+        "content"
+      ],
+      "call": "파일_쓰기({path}, {content})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_file_read_bytes",
+      "verb": "읽다",
+      "object_head": "파일_바이트",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일_바이트_읽기({path})"
+    },
+    {
+      "id": "builtin_file_write_bytes",
+      "verb": "쓰다",
+      "object_head": "파일_바이트",
+      "slots": {
+        "path": [
+          "에"
+        ],
+        "data": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path",
+        "data"
+      ],
+      "call": "파일_바이트_쓰기({path}, {data})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_file_append",
+      "verb": "추가하다",
+      "object_head": "파일_내용",
+      "slots": {
+        "path": [
+          "에"
+        ],
+        "content": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path",
+        "content"
+      ],
+      "call": "파일_추가({path}, {content})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_file_exists",
+      "verb": "확인하다",
+      "object_head": "파일_존재",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일_존재({path})"
+    },
+    {
+      "id": "builtin_file_exists_ga",
+      "verb": "검사하다",
+      "object_head": "파일_존재",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일_존재하는가({path})"
+    },
+    {
+      "id": "builtin_file_read_lines",
+      "verb": "읽다",
+      "object_head": "줄별_파일",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "줄별_읽기({path})"
+    },
+    {
+      "id": "builtin_file_delete_obj",
+      "verb": "삭제하다",
+      "object_head": "대상_파일",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일_삭제({path})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_file_copy",
+      "verb": "복사하다",
+      "object_head": "파일",
+      "slots": {
+        "src": [
+          "에서",
+          "로부터",
+          "으로부터",
+          "의"
+        ],
+        "dest": [
+          "로",
+          "으로",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "src",
+        "dest"
+      ],
+      "call": "파일_복사({src}, {dest})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_file_move",
+      "verb": "이동하다",
+      "object_head": "파일",
+      "slots": {
+        "src": [
+          "에서",
+          "로부터",
+          "으로부터",
+          "의"
+        ],
+        "dest": [
+          "로",
+          "으로",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "src",
+        "dest"
+      ],
+      "call": "파일_이동({src}, {dest})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_file_size",
+      "verb": "구하다",
+      "object_head": "파일_크기",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일_크기({path})"
+    },
+    {
+      "id": "builtin_is_file",
+      "verb": "확인하다",
+      "object_head": "파일_여부",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일인가({path})"
+    },
+    {
+      "id": "builtin_env_read",
+      "verb": "읽다",
+      "object_head": "환경변수",
+      "slots": {
+        "name": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "name"
+      ],
+      "call": "환경변수_읽기({name})"
+    },
+    {
+      "id": "builtin_env_write",
+      "verb": "설정하다",
+      "object_head": "환경변수",
+      "slots": {
+        "name": [
+          "에"
+        ],
+        "value": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "call": "환경변수_쓰기({name}, {value})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_env_exists",
+      "verb": "확인하다",
+      "object_head": "환경변수",
+      "slots": {
+        "name": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "name"
+      ],
+      "call": "환경변수_존재하는가({name})"
+    },
+    {
+      "id": "builtin_env_delete",
+      "verb": "삭제하다",
+      "object_head": "환경변수",
+      "slots": {
+        "name": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "name"
+      ],
+      "call": "환경변수_삭제({name})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_cwd",
+      "verb": "구하다",
+      "object_head": "현재_디렉토리",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "현재_디렉토리()"
+    },
+    {
+      "id": "builtin_chdir",
+      "verb": "변경하다",
+      "object_head": "디렉토리",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "디렉토리_변경({path})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_mkdir",
+      "verb": "생성하다",
+      "object_head": "디렉토리",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "디렉토리_생성({path})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_rmdir",
+      "verb": "삭제하다",
+      "object_head": "디렉토리",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "디렉토리_삭제({path})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_listdir",
+      "verb": "조회하다",
+      "object_head": "디렉토리_목록",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "디렉토리_목록({path})"
+    },
+    {
+      "id": "builtin_listfiles",
+      "verb": "나열하다",
+      "object_head": "디렉토리",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "디렉토리_나열({path})"
+    },
+    {
+      "id": "builtin_isdir",
+      "verb": "확인하다",
+      "object_head": "디렉토리_여부",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "디렉토리인가({path})"
+    },
+    {
+      "id": "builtin_tmpdir",
+      "verb": "구하다",
+      "object_head": "임시_디렉토리",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "임시_디렉토리()"
+    },
+    {
+      "id": "builtin_path_join",
+      "verb": "결합하다",
+      "object_head": "경로",
+      "slots": {
+        "base": [
+          "와",
+          "과",
+          "에"
+        ],
+        "sub": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "base",
+        "sub"
+      ],
+      "call": "경로_결합({base}, {sub})"
+    },
+    {
+      "id": "builtin_basename",
+      "verb": "추출하다",
+      "object_head": "파일명",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일명_추출({path})"
+    },
+    {
+      "id": "builtin_extname",
+      "verb": "추출하다",
+      "object_head": "확장자",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "확장자_추출({path})"
+    },
+    {
+      "id": "builtin_abspath",
+      "verb": "구하다",
+      "object_head": "절대경로",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "절대경로({path})"
+    },
+    {
+      "id": "builtin_path_exists",
+      "verb": "확인하다",
+      "object_head": "경로_존재",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "경로_존재하는가({path})"
+    },
+    {
+      "id": "builtin_os_name",
+      "verb": "구하다",
+      "object_head": "OS_이름",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "OS_이름()"
+    },
+    {
+      "id": "builtin_user_name",
+      "verb": "구하다",
+      "object_head": "사용자_이름",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "사용자_이름()"
+    },
+    {
+      "id": "builtin_host_name",
+      "verb": "구하다",
+      "object_head": "호스트_이름",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "호스트_이름()"
+    },
+    {
+      "id": "builtin_proc_exit",
+      "verb": "종료하다",
+      "object_head": "프로세스",
+      "slots": {
+        "code": [
+          "로",
+          "으로",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "code"
+      ],
+      "call": "프로세스_종료({code})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_json_parse",
+      "verb": "파싱하다",
+      "object_head": "JSON",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "JSON_파싱({text})"
+    },
+    {
+      "id": "builtin_json_stringify",
+      "verb": "변환하다",
+      "object_head": "JSON",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "JSON_문자열화({value})"
+    },
+    {
+      "id": "builtin_json_read_file",
+      "verb": "읽다",
+      "object_head": "JSON_파일",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "JSON_파일_읽기({path})"
+    },
+    {
+      "id": "builtin_json_write_file",
+      "verb": "쓰다",
+      "object_head": "JSON_파일",
+      "slots": {
+        "path": [
+          "에"
+        ],
+        "value": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path",
+        "value"
+      ],
+      "call": "JSON_파일_쓰기({path}, {value})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_now_time",
+      "verb": "구하다",
+      "object_head": "현재_시간",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "현재_시간()"
+    },
+    {
+      "id": "builtin_now_date",
+      "verb": "구하다",
+      "object_head": "현재_날짜",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "현재_날짜()"
+    },
+    {
+      "id": "builtin_format_time",
+      "verb": "포맷하다",
+      "object_head": "시간",
+      "slots": {
+        "timestamp": [
+          "의"
+        ],
+        "fmt": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "timestamp",
+        "fmt"
+      ],
+      "call": "시간_포맷({timestamp}, {fmt})"
+    },
+    {
+      "id": "builtin_timestamp",
+      "verb": "구하다",
+      "object_head": "타임스탬프",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "타임스탬프()"
+    },
+    {
+      "id": "builtin_sleep",
+      "verb": "대기하다",
+      "object_head": "슬립",
+      "slots": {
+        "ms": [
+          "만큼",
+          "동안",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "ms"
+      ],
+      "call": "슬립({ms})"
+    },
+    {
+      "id": "builtin_now_clock",
+      "verb": "구하다",
+      "object_head": "현재_시각",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "현재_시각()"
+    },
+    {
+      "id": "builtin_now_datetime",
+      "verb": "구하다",
+      "object_head": "현재_날짜시간",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "현재_날짜시간()"
+    },
+    {
+      "id": "builtin_regex_match",
+      "verb": "검사하다",
+      "object_head": "정규표현식_일치",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "pattern": [
+          "와",
+          "과",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "pattern"
+      ],
+      "call": "정규표현식_일치({text}, {pattern})"
+    },
+    {
+      "id": "builtin_regex_search",
+      "verb": "검색하다",
+      "object_head": "정규표현식",
+      "slots": {
+        "text": [
+          "에서",
+          "의"
+        ],
+        "pattern": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "pattern"
+      ],
+      "call": "정규표현식_검색({text}, {pattern})"
+    },
+    {
+      "id": "builtin_regex_findall",
+      "verb": "찾다",
+      "object_head": "정규표현식_전체",
+      "slots": {
+        "text": [
+          "에서",
+          "의"
+        ],
+        "pattern": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "pattern"
+      ],
+      "call": "정규표현식_모두_찾기({text}, {pattern})"
+    },
+    {
+      "id": "builtin_regex_sub",
+      "verb": "치환하다",
+      "object_head": "정규표현식",
+      "slots": {
+        "text": [
+          "에서",
+          "의"
+        ],
+        "pattern": [
+          "부터"
+        ],
+        "repl": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "pattern",
+        "repl"
+      ],
+      "call": "정규표현식_치환({text}, {pattern}, {repl})"
+    },
+    {
+      "id": "builtin_regex_split",
+      "verb": "분리하다",
+      "object_head": "정규표현식",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "pattern": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "pattern"
+      ],
+      "call": "정규표현식_분리({text}, {pattern})"
+    },
+    {
+      "id": "builtin_verify_email",
+      "verb": "검증하다",
+      "object_head": "이메일",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "이메일_검증({text})"
+    },
+    {
+      "id": "builtin_verify_url",
+      "verb": "검증하다",
+      "object_head": "URL",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "URL_검증({text})"
+    },
+    {
+      "id": "builtin_verify_phone",
+      "verb": "검증하다",
+      "object_head": "전화번호",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "전화번호_검증({text})"
+    },
+    {
+      "id": "builtin_regex_extract",
+      "verb": "추출하다",
+      "object_head": "정규표현식",
+      "slots": {
+        "text": [
+          "에서",
+          "의"
+        ],
+        "pattern": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "pattern"
+      ],
+      "call": "정규표현식_추출({text}, {pattern})"
+    },
+    {
+      "id": "builtin_regex_count",
+      "verb": "세기하다",
+      "object_head": "정규표현식_개수",
+      "slots": {
+        "text": [
+          "에서",
+          "의"
+        ],
+        "pattern": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "pattern"
+      ],
+      "call": "정규표현식_개수({text}, {pattern})"
+    },
+    {
+      "id": "builtin_b64_encode",
+      "verb": "인코딩하다",
+      "object_head": "Base64",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "Base64_인코딩({value})"
+    },
+    {
+      "id": "builtin_url_encode",
+      "verb": "인코딩하다",
+      "object_head": "URL",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "URL_인코딩({value})"
+    },
+    {
+      "id": "builtin_b64_decode",
+      "verb": "디코딩하다",
+      "object_head": "Base64",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "Base64_디코딩({value})"
+    },
+    {
+      "id": "builtin_str_hash",
+      "verb": "계산하다",
+      "object_head": "문자열_해시",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "문자열_해시({text})"
+    },
+    {
+      "id": "builtin_file_hash",
+      "verb": "계산하다",
+      "object_head": "파일_해시",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일_해시({path})"
+    },
+    {
+      "id": "builtin_hash_cmp",
+      "verb": "비교하다",
+      "object_head": "해시",
+      "slots": {
+        "h1": [
+          "와",
+          "과"
+        ],
+        "h2": [
+          "에",
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "h1",
+        "h2"
+      ],
+      "call": "해시_비교({h1}, {h2})"
+    },
+    {
+      "id": "builtin_checksum",
+      "verb": "계산하다",
+      "object_head": "체크섬",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "체크섬({value})"
+    },
+    {
+      "id": "builtin_xor_enc",
+      "verb": "암호화하다",
+      "object_head": "XOR",
+      "slots": {
+        "text": [
+          "의"
+        ],
+        "key": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "key"
+      ],
+      "call": "XOR_암호화({text}, {key})"
+    },
+    {
+      "id": "builtin_xor_dec",
+      "verb": "복호화하다",
+      "object_head": "XOR",
+      "slots": {
+        "text": [
+          "의"
+        ],
+        "key": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "key"
+      ],
+      "call": "XOR_복호화({text}, {key})"
+    },
+    {
+      "id": "builtin_caesar_enc",
+      "verb": "암호화하다",
+      "object_head": "시저",
+      "slots": {
+        "text": [
+          "의"
+        ],
+        "shift": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "shift"
+      ],
+      "call": "시저_암호화({text}, {shift})"
+    },
+    {
+      "id": "builtin_caesar_dec",
+      "verb": "복호화하다",
+      "object_head": "시저",
+      "slots": {
+        "text": [
+          "의"
+        ],
+        "shift": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "shift"
+      ],
+      "call": "시저_복호화({text}, {shift})"
+    },
+    {
+      "id": "builtin_rand_str",
+      "verb": "생성하다",
+      "object_head": "랜덤_문자열",
+      "slots": {
+        "len": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "len"
+      ],
+      "call": "랜덤_문자열({len})"
+    },
+    {
+      "id": "builtin_rand_num",
+      "verb": "생성하다",
+      "object_head": "랜덤_숫자",
+      "slots": {
+        "min": [
+          "부터"
+        ],
+        "max": [
+          "까지"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "call": "랜덤_숫자({min}, {max})"
+    },
+    {
+      "id": "builtin_http_get",
+      "verb": "요청하다",
+      "object_head": "HTTP_GET",
+      "slots": {
+        "url": [
+          "에",
+          "로",
+          "으로",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "url"
+      ],
+      "call": "HTTP_GET({url})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_http_post",
+      "verb": "요청하다",
+      "object_head": "HTTP_POST",
+      "slots": {
+        "url": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "body": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "url",
+        "body"
+      ],
+      "call": "HTTP_POST({url}, {body})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_http_req",
+      "verb": "요청하다",
+      "object_head": "HTTP",
+      "slots": {
+        "method": [
+          "로",
+          "으로"
+        ],
+        "url": [
+          "에"
+        ],
+        "body": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "method",
+        "url"
+      ],
+      "call": "HTTP_요청({method}, {url}, {body})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_db_open",
+      "verb": "열다",
+      "object_head": "DB",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "DB_열기({path})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_db_close",
+      "verb": "닫다",
+      "object_head": "DB",
+      "slots": {
+        "db": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db"
+      ],
+      "call": "DB_닫기({db})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_db_exec",
+      "verb": "실행하다",
+      "object_head": "DB_명령",
+      "slots": {
+        "db": [
+          "에서",
+          "에"
+        ],
+        "sql": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db",
+        "sql"
+      ],
+      "call": "DB_실행({db}, {sql})",
+      "privileged": true
+    },
+    {
+      "id": "builtin_db_query",
+      "verb": "조회하다",
+      "object_head": "DB_쿼리",
+      "slots": {
+        "db": [
+          "에서"
+        ],
+        "sql": [
+          "로",
+          "으로",
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db",
+        "sql"
+      ],
+      "call": "DB_쿼리({db}, {sql})"
+    },
+    {
+      "id": "builtin_db_last_id",
+      "verb": "구하다",
+      "object_head": "DB_마지막_ID",
+      "slots": {
+        "db": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db"
+      ],
+      "call": "DB_마지막_ID({db})"
+    },
+    {
+      "id": "builtin_db_affected",
+      "verb": "구하다",
+      "object_head": "DB_영향행수",
+      "slots": {
+        "db": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db"
+      ],
+      "call": "DB_영향받은_행수({db})"
+    },
+    {
+      "id": "builtin_assert",
+      "verb": "단언하다",
+      "object_head": "조건",
+      "slots": {
+        "cond": [
+          "의",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "cond"
+      ],
+      "call": "assert({cond})"
+    },
+    {
+      "id": "builtin_assert_eq",
+      "verb": "단언하다",
+      "object_head": "동등",
+      "slots": {
+        "actual": [
+          "와",
+          "과"
+        ],
+        "expected": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "actual",
+        "expected"
+      ],
+      "call": "assert_같음({actual}, {expected})"
+    },
+    {
+      "id": "builtin_assert_neq",
+      "verb": "단언하다",
+      "object_head": "불일치",
+      "slots": {
+        "actual": [
+          "와",
+          "과"
+        ],
+        "expected": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "actual",
+        "expected"
+      ],
+      "call": "assert_다름({actual}, {expected})"
+    },
+    {
+      "id": "builtin_assert_near",
+      "verb": "단언하다",
+      "object_head": "근사",
+      "slots": {
+        "actual": [
+          "와",
+          "과"
+        ],
+        "expected": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "actual",
+        "expected"
+      ],
+      "call": "assert_근사({actual}, {expected})"
+    },
+    {
+      "id": "builtin_assert_true",
+      "verb": "단언하다",
+      "object_head": "참",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "assert_참({value})"
+    },
+    {
+      "id": "builtin_assert_false",
+      "verb": "단언하다",
+      "object_head": "거짓",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "assert_거짓({value})"
+    },
+    {
+      "id": "std_array_range",
+      "verb": "생성하다",
+      "object_head": "범위_배열",
+      "slots": {
+        "start": [
+          "부터"
+        ],
+        "end": [
+          "까지"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "call": "범위({start}, {end})"
+    },
+    {
+      "id": "std_array_range_step",
+      "verb": "생성하다",
+      "object_head": "단계_배열",
+      "slots": {
+        "start": [
+          "부터"
+        ],
+        "end": [
+          "까지"
+        ],
+        "step": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "start",
+        "end",
+        "step"
+      ],
+      "call": "범위_단계({start}, {end}, {step})"
+    },
+    {
+      "id": "std_array_dedup",
+      "verb": "제거하다",
+      "object_head": "중복",
+      "slots": {
+        "arr": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr"
+      ],
+      "call": "중복_제거({arr})"
+    },
+    {
+      "id": "std_array_fill",
+      "verb": "채우다",
+      "object_head": "배열",
+      "slots": {
+        "value": [
+          "로",
+          "으로"
+        ],
+        "count": [
+          "만큼",
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value",
+        "count"
+      ],
+      "call": "채우기({value}, {count})"
+    },
+    {
+      "id": "std_array_flatten",
+      "verb": "평탄화하다",
+      "object_head": "배열",
+      "slots": {
+        "arr": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr"
+      ],
+      "call": "평탄화({arr})"
+    },
+    {
+      "id": "std_array_concat",
+      "verb": "연결하다",
+      "object_head": "배열",
+      "slots": {
+        "a": [
+          "와",
+          "과"
+        ],
+        "b": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "연결({a}, {b})"
+    },
+    {
+      "id": "std_array_slice",
+      "verb": "자르다",
+      "object_head": "배열",
+      "slots": {
+        "arr": [
+          "의",
+          "에서"
+        ],
+        "start": [
+          "부터"
+        ],
+        "end": [
+          "까지"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "start",
+        "end"
+      ],
+      "call": "자르기({arr}, {start}, {end})"
+    },
+    {
+      "id": "std_array_includes",
+      "verb": "확인하다",
+      "object_head": "배열_포함",
+      "slots": {
+        "arr": [
+          "에",
+          "에서"
+        ],
+        "val": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "val"
+      ],
+      "call": "포함하는가({arr}, {val})"
+    },
+    {
+      "id": "std_array_every",
+      "verb": "검사하다",
+      "object_head": "배열_전체",
+      "slots": {
+        "arr": [
+          "의",
+          "에서"
+        ],
+        "pred": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "pred"
+      ],
+      "call": "모두({arr}, {pred})"
+    },
+    {
+      "id": "std_array_some",
+      "verb": "검사하다",
+      "object_head": "배열_일부",
+      "slots": {
+        "arr": [
+          "의",
+          "에서"
+        ],
+        "pred": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "pred"
+      ],
+      "call": "일부({arr}, {pred})"
+    },
+    {
+      "id": "std_array_chunk",
+      "verb": "나누다",
+      "object_head": "그룹",
+      "slots": {
+        "arr": [
+          "의",
+          "에서"
+        ],
+        "size": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "size"
+      ],
+      "call": "그룹_나누기({arr}, {size})"
+    },
+    {
+      "id": "std_array_take",
+      "verb": "추출하다",
+      "object_head": "처음_요소",
+      "slots": {
+        "arr": [
+          "에서",
+          "의"
+        ],
+        "n": [
+          "만큼",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "n"
+      ],
+      "call": "처음({arr}, {n})"
+    },
+    {
+      "id": "std_array_take_last",
+      "verb": "추출하다",
+      "object_head": "마지막_요소",
+      "slots": {
+        "arr": [
+          "에서",
+          "의"
+        ],
+        "n": [
+          "만큼",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "n"
+      ],
+      "call": "마지막({arr}, {n})"
+    },
+    {
+      "id": "std_array_zip",
+      "verb": "묶다",
+      "object_head": "배열쌍",
+      "slots": {
+        "a": [
+          "와",
+          "과"
+        ],
+        "b": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "쌍으로_묶기({a}, {b})"
+    },
+    {
+      "id": "std_bigint_new",
+      "verb": "생성하다",
+      "object_head": "큰정수",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "큰정수({value})"
+    },
+    {
+      "id": "std_bigint_str",
+      "verb": "변환하다",
+      "object_head": "큰정수_문자열",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "큰정수_문자열({value})"
+    },
+    {
+      "id": "std_bigint_int",
+      "verb": "변환하다",
+      "object_head": "큰정수_정수",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "큰정수_정수({value})"
+    },
+    {
+      "id": "std_bigint_cmp",
+      "verb": "비교하다",
+      "object_head": "큰정수",
+      "slots": {
+        "a": [
+          "와",
+          "과"
+        ],
+        "b": [
+          "에",
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "큰정수_비교({a}, {b})"
+    },
+    {
+      "id": "std_bigint_neg",
+      "verb": "계산하다",
+      "object_head": "큰정수_음수",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "큰정수_음수({value})"
+    },
+    {
+      "id": "std_bigint_abs",
+      "verb": "구하다",
+      "object_head": "큰정수_절댓값",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "큰정수_절댓값({value})"
+    },
+    {
+      "id": "std_bigint_add",
+      "verb": "더하다",
+      "object_head": "큰정수",
+      "slots": {
+        "a": [
+          "에",
+          "와",
+          "과"
+        ],
+        "b": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "큰정수_더하기({a}, {b})"
+    },
+    {
+      "id": "std_bigint_sub",
+      "verb": "빼다",
+      "object_head": "큰정수",
+      "slots": {
+        "a": [
+          "에서"
+        ],
+        "b": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "큰정수_빼기({a}, {b})"
+    },
+    {
+      "id": "std_bigint_mul",
+      "verb": "곱하다",
+      "object_head": "큰정수",
+      "slots": {
+        "a": [
+          "와",
+          "과"
+        ],
+        "b": [
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "큰정수_곱하기({a}, {b})"
+    },
+    {
+      "id": "std_bigint_divmod",
+      "verb": "계산하다",
+      "object_head": "큰정수_나누고_나머지",
+      "slots": {
+        "a": [
+          "의"
+        ],
+        "b": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "큰정수_나누고_나머지({a}, {b})"
+    },
+    {
+      "id": "std_bigint_div",
+      "verb": "나누다",
+      "object_head": "큰정수",
+      "slots": {
+        "a": [
+          "의"
+        ],
+        "b": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "큰정수_나누기({a}, {b})"
+    },
+    {
+      "id": "std_bigint_mod",
+      "verb": "구하다",
+      "object_head": "큰정수_나머지",
+      "slots": {
+        "a": [
+          "의"
+        ],
+        "b": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "큰정수_나머지({a}, {b})"
+    },
+    {
+      "id": "std_bigint_pow",
+      "verb": "계산하다",
+      "object_head": "큰정수_거듭제곱",
+      "slots": {
+        "base": [
+          "의"
+        ],
+        "exp": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "base",
+        "exp"
+      ],
+      "call": "큰정수_거듭제곱({base}, {exp})"
+    },
+    {
+      "id": "std_bigint_bits",
+      "verb": "구하다",
+      "object_head": "큰정수_비트수",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "큰정수_비트수({value})"
+    },
+    {
+      "id": "std_bigint_frac_float",
+      "verb": "변환하다",
+      "object_head": "큰정수_분수실수",
+      "slots": {
+        "num": [
+          "의"
+        ],
+        "den": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "num",
+        "den"
+      ],
+      "call": "큰정수_분수_실수({num}, {den})"
+    },
+    {
+      "id": "std_bigint_float",
+      "verb": "변환하다",
+      "object_head": "큰정수_실수",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "큰정수_실수({value})"
+    },
+    {
+      "id": "std_bigint_dec_float",
+      "verb": "생성하다",
+      "object_head": "십진_실수",
+      "slots": {
+        "digits": [
+          "의"
+        ],
+        "exp": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "digits",
+        "exp"
+      ],
+      "call": "십진_실수({digits}, {exp})"
+    },
+    {
+      "id": "std_bytes_join",
+      "verb": "잇다",
+      "object_head": "조각",
+      "slots": {
+        "parts": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "parts"
+      ],
+      "call": "조각_잇기({parts})"
+    },
+    {
+      "id": "std_bytes_utf8_enc",
+      "verb": "인코딩하다",
+      "object_head": "UTF8",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "UTF8_인코딩({text})"
+    },
+    {
+      "id": "std_bytes_utf8_dec",
+      "verb": "디코딩하다",
+      "object_head": "UTF8",
+      "slots": {
+        "bytes": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "bytes"
+      ],
+      "call": "UTF8_디코딩({bytes})"
+    },
+    {
+      "id": "std_bytes_hex_enc",
+      "verb": "인코딩하다",
+      "object_head": "십육진수",
+      "slots": {
+        "bytes": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "bytes"
+      ],
+      "call": "십육진수_인코딩({bytes})"
+    },
+    {
+      "id": "std_bytes_hex_dec",
+      "verb": "디코딩하다",
+      "object_head": "십육진수",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "십육진수_디코딩({text})"
+    },
+    {
+      "id": "std_bytes_b64_enc",
+      "verb": "인코딩하다",
+      "object_head": "바이트_Base64",
+      "slots": {
+        "bytes": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "bytes"
+      ],
+      "call": "BASE64_인코딩({bytes})"
+    },
+    {
+      "id": "std_bytes_b64_dec",
+      "verb": "디코딩하다",
+      "object_head": "바이트_Base64",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "BASE64_디코딩({text})"
+    },
+    {
+      "id": "std_bytes_fnv1a",
+      "verb": "계산하다",
+      "object_head": "FNV1a_해시",
+      "slots": {
+        "bytes": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "bytes"
+      ],
+      "call": "FNV1a_64({bytes})"
+    },
+    {
+      "id": "std_char_isdigit",
+      "verb": "확인하다",
+      "object_head": "숫자_글자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "숫자_글자인가({value})"
+    },
+    {
+      "id": "std_char_isupper",
+      "verb": "확인하다",
+      "object_head": "대문자_글자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "대문자_글자인가({value})"
+    },
+    {
+      "id": "std_char_islower",
+      "verb": "확인하다",
+      "object_head": "소문자_글자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "소문자_글자인가({value})"
+    },
+    {
+      "id": "std_char_isalpha",
+      "verb": "확인하다",
+      "object_head": "영문_글자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "영문_글자인가({value})"
+    },
+    {
+      "id": "std_char_isalnum",
+      "verb": "확인하다",
+      "object_head": "영숫자_글자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "영숫자_글자인가({value})"
+    },
+    {
+      "id": "std_char_isspace",
+      "verb": "확인하다",
+      "object_head": "공백_글자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "공백_글자인가({value})"
+    },
+    {
+      "id": "std_char_ishex",
+      "verb": "확인하다",
+      "object_head": "십육진수_글자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "십육진수_글자인가({value})"
+    },
+    {
+      "id": "std_char_ishangul",
+      "verb": "확인하다",
+      "object_head": "한글_글자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "한글_글자인가({value})"
+    },
+    {
+      "id": "std_char_upper",
+      "verb": "변환하다",
+      "object_head": "글자_대문자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "대문자로({value})"
+    },
+    {
+      "id": "std_char_lower",
+      "verb": "변환하다",
+      "object_head": "글자_소문자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "소문자로({value})"
+    },
+    {
+      "id": "std_char_digitval",
+      "verb": "구하다",
+      "object_head": "자릿값",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "자릿값({value})"
+    },
+    {
+      "id": "std_char_decompose",
+      "verb": "분해하다",
+      "object_head": "한글",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "한글_분해({value})"
+    },
+    {
+      "id": "std_char_hasbatchim",
+      "verb": "확인하다",
+      "object_head": "받침",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "받침있는가({value})"
+    },
+    {
+      "id": "std_set_create",
+      "verb": "생성하다",
+      "object_head": "Set",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "Set_생성()"
+    },
+    {
+      "id": "std_set_add",
+      "verb": "추가하다",
+      "object_head": "Set_원소",
+      "slots": {
+        "set": [
+          "에"
+        ],
+        "val": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "set",
+        "val"
+      ],
+      "call": "Set_추가({set}, {val})"
+    },
+    {
+      "id": "std_set_remove",
+      "verb": "제거하다",
+      "object_head": "Set_원소",
+      "slots": {
+        "set": [
+          "에서"
+        ],
+        "val": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "set",
+        "val"
+      ],
+      "call": "Set_제거({set}, {val})"
+    },
+    {
+      "id": "std_set_has",
+      "verb": "확인하다",
+      "object_head": "Set_포함",
+      "slots": {
+        "set": [
+          "에",
+          "에서"
+        ],
+        "val": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "set",
+        "val"
+      ],
+      "call": "Set_포함({set}, {val})"
+    },
+    {
+      "id": "std_set_size",
+      "verb": "구하다",
+      "object_head": "Set_크기",
+      "slots": {
+        "set": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "set"
+      ],
+      "call": "Set_크기({set})"
+    },
+    {
+      "id": "std_set_empty",
+      "verb": "확인하다",
+      "object_head": "Set_비어있음",
+      "slots": {
+        "set": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "set"
+      ],
+      "call": "Set_비어있는가({set})"
+    },
+    {
+      "id": "std_set_union",
+      "verb": "구하다",
+      "object_head": "합집합",
+      "slots": {
+        "s1": [
+          "와",
+          "과"
+        ],
+        "s2": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "s1",
+        "s2"
+      ],
+      "call": "Set_합집합({s1}, {s2})"
+    },
+    {
+      "id": "std_set_intersect",
+      "verb": "구하다",
+      "object_head": "교집합",
+      "slots": {
+        "s1": [
+          "와",
+          "과"
+        ],
+        "s2": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "s1",
+        "s2"
+      ],
+      "call": "Set_교집합({s1}, {s2})"
+    },
+    {
+      "id": "std_set_diff",
+      "verb": "구하다",
+      "object_head": "차집합",
+      "slots": {
+        "s1": [
+          "에서"
+        ],
+        "s2": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "s1",
+        "s2"
+      ],
+      "call": "Set_차집합({s1}, {s2})"
+    },
+    {
+      "id": "std_set_symdiff",
+      "verb": "구하다",
+      "object_head": "대칭_차집합",
+      "slots": {
+        "s1": [
+          "와",
+          "과"
+        ],
+        "s2": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "s1",
+        "s2"
+      ],
+      "call": "Set_대칭_차집합({s1}, {s2})"
+    },
+    {
+      "id": "std_set_subset",
+      "verb": "확인하다",
+      "object_head": "부분집합",
+      "slots": {
+        "s1": [
+          "가",
+          "이",
+          "의"
+        ],
+        "s2": [
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "s1",
+        "s2"
+      ],
+      "call": "Set_부분집합인가({s1}, {s2})"
+    },
+    {
+      "id": "std_set_eq",
+      "verb": "비교하다",
+      "object_head": "Set",
+      "slots": {
+        "s1": [
+          "와",
+          "과"
+        ],
+        "s2": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "s1",
+        "s2"
+      ],
+      "call": "Set_같은가({s1}, {s2})"
+    },
+    {
+      "id": "std_set_from_arr",
+      "verb": "변환하다",
+      "object_head": "배열_Set",
+      "slots": {
+        "arr": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr"
+      ],
+      "call": "Set_배열로부터({arr})"
+    },
+    {
+      "id": "std_set_to_arr",
+      "verb": "변환하다",
+      "object_head": "Set_배열",
+      "slots": {
+        "set": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "set"
+      ],
+      "call": "Set_배열로({set})"
+    },
+    {
+      "id": "std_map_create",
+      "verb": "생성하다",
+      "object_head": "Map",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "Map_생성()"
+    },
+    {
+      "id": "std_map_put",
+      "verb": "추가하다",
+      "object_head": "Map_항목",
+      "slots": {
+        "map": [
+          "에"
+        ],
+        "key": [
+          "로",
+          "으로"
+        ],
+        "val": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "map",
+        "key",
+        "val"
+      ],
+      "call": "Map_추가({map}, {key}, {val})"
+    },
+    {
+      "id": "std_map_get",
+      "verb": "가져오다",
+      "object_head": "Map_값",
+      "slots": {
+        "map": [
+          "에서"
+        ],
+        "key": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "map",
+        "key"
+      ],
+      "call": "Map_가져오기({map}, {key})"
+    },
+    {
+      "id": "std_map_del",
+      "verb": "제거하다",
+      "object_head": "Map_항목",
+      "slots": {
+        "map": [
+          "에서"
+        ],
+        "key": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "map",
+        "key"
+      ],
+      "call": "Map_제거({map}, {key})"
+    },
+    {
+      "id": "std_map_has",
+      "verb": "확인하다",
+      "object_head": "Map_키",
+      "slots": {
+        "map": [
+          "에",
+          "에서"
+        ],
+        "key": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "map",
+        "key"
+      ],
+      "call": "Map_포함({map}, {key})"
+    },
+    {
+      "id": "std_map_size",
+      "verb": "구하다",
+      "object_head": "Map_크기",
+      "slots": {
+        "map": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "map"
+      ],
+      "call": "Map_크기({map})"
+    },
+    {
+      "id": "std_map_empty",
+      "verb": "확인하다",
+      "object_head": "Map_비어있음",
+      "slots": {
+        "map": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "map"
+      ],
+      "call": "Map_비어있는가({map})"
+    },
+    {
+      "id": "std_map_keys",
+      "verb": "추출하다",
+      "object_head": "Map_키",
+      "slots": {
+        "map": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "map"
+      ],
+      "call": "Map_키들({map})"
+    },
+    {
+      "id": "std_map_values",
+      "verb": "추출하다",
+      "object_head": "Map_값",
+      "slots": {
+        "map": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "map"
+      ],
+      "call": "Map_값들({map})"
+    },
+    {
+      "id": "std_map_entries",
+      "verb": "추출하다",
+      "object_head": "Map_항목",
+      "slots": {
+        "map": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "map"
+      ],
+      "call": "Map_항목들({map})"
+    },
+    {
+      "id": "std_map_merge",
+      "verb": "병합하다",
+      "object_head": "Map",
+      "slots": {
+        "m1": [
+          "와",
+          "과"
+        ],
+        "m2": [
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "m1",
+        "m2"
+      ],
+      "call": "Map_병합({m1}, {m2})"
+    },
+    {
+      "id": "std_queue_create",
+      "verb": "생성하다",
+      "object_head": "Queue",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "Queue_생성()"
+    },
+    {
+      "id": "std_queue_push",
+      "verb": "추가하다",
+      "object_head": "Queue_원소",
+      "slots": {
+        "q": [
+          "에"
+        ],
+        "val": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "q",
+        "val"
+      ],
+      "call": "Queue_추가({q}, {val})"
+    },
+    {
+      "id": "std_queue_pop",
+      "verb": "제거하다",
+      "object_head": "Queue_원소",
+      "slots": {
+        "q": [
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "q"
+      ],
+      "call": "Queue_제거({q})"
+    },
+    {
+      "id": "std_queue_peek",
+      "verb": "조회하다",
+      "object_head": "Queue_처음",
+      "slots": {
+        "q": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "q"
+      ],
+      "call": "Queue_처음({q})"
+    },
+    {
+      "id": "std_queue_empty",
+      "verb": "확인하다",
+      "object_head": "Queue_비어있음",
+      "slots": {
+        "q": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "q"
+      ],
+      "call": "Queue_비어있는가({q})"
+    },
+    {
+      "id": "std_queue_size",
+      "verb": "구하다",
+      "object_head": "Queue_크기",
+      "slots": {
+        "q": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "q"
+      ],
+      "call": "Queue_크기({q})"
+    },
+    {
+      "id": "std_queue_clear",
+      "verb": "비우다",
+      "object_head": "Queue",
+      "slots": {
+        "q": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "q"
+      ],
+      "call": "Queue_비우기({q})"
+    },
+    {
+      "id": "std_stack_create",
+      "verb": "생성하다",
+      "object_head": "Stack",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "Stack_생성()"
+    },
+    {
+      "id": "std_stack_push",
+      "verb": "추가하다",
+      "object_head": "Stack_원소",
+      "slots": {
+        "s": [
+          "에"
+        ],
+        "val": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "s",
+        "val"
+      ],
+      "call": "Stack_추가({s}, {val})"
+    },
+    {
+      "id": "std_stack_pop",
+      "verb": "제거하다",
+      "object_head": "Stack_원소",
+      "slots": {
+        "s": [
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "s"
+      ],
+      "call": "Stack_제거({s})"
+    },
+    {
+      "id": "std_stack_top",
+      "verb": "조회하다",
+      "object_head": "Stack_최상단",
+      "slots": {
+        "s": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "s"
+      ],
+      "call": "Stack_최상단({s})"
+    },
+    {
+      "id": "std_stack_empty",
+      "verb": "확인하다",
+      "object_head": "Stack_비어있음",
+      "slots": {
+        "s": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "s"
+      ],
+      "call": "Stack_비어있는가({s})"
+    },
+    {
+      "id": "std_stack_size",
+      "verb": "구하다",
+      "object_head": "Stack_크기",
+      "slots": {
+        "s": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "s"
+      ],
+      "call": "Stack_크기({s})"
+    },
+    {
+      "id": "std_stack_clear",
+      "verb": "비우다",
+      "object_head": "Stack",
+      "slots": {
+        "s": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "s"
+      ],
+      "call": "Stack_비우기({s})"
+    },
+    {
+      "id": "std_deque_create",
+      "verb": "생성하다",
+      "object_head": "Deque",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "Deque_생성()"
+    },
+    {
+      "id": "std_deque_push_front",
+      "verb": "추가하다",
+      "object_head": "Deque_앞",
+      "slots": {
+        "d": [
+          "에"
+        ],
+        "val": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "d",
+        "val"
+      ],
+      "call": "Deque_앞에_추가({d}, {val})"
+    },
+    {
+      "id": "std_deque_push_back",
+      "verb": "추가하다",
+      "object_head": "Deque_뒤",
+      "slots": {
+        "d": [
+          "에"
+        ],
+        "val": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "d",
+        "val"
+      ],
+      "call": "Deque_뒤에_추가({d}, {val})"
+    },
+    {
+      "id": "std_deque_pop_front",
+      "verb": "제거하다",
+      "object_head": "Deque_앞",
+      "slots": {
+        "d": [
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "d"
+      ],
+      "call": "Deque_앞에서_제거({d})"
+    },
+    {
+      "id": "std_deque_pop_back",
+      "verb": "제거하다",
+      "object_head": "Deque_뒤",
+      "slots": {
+        "d": [
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "d"
+      ],
+      "call": "Deque_뒤에서_제거({d})"
+    },
+    {
+      "id": "std_deque_front",
+      "verb": "조회하다",
+      "object_head": "Deque_처음",
+      "slots": {
+        "d": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "d"
+      ],
+      "call": "Deque_처음({d})"
+    },
+    {
+      "id": "std_deque_back",
+      "verb": "조회하다",
+      "object_head": "Deque_마지막",
+      "slots": {
+        "d": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "d"
+      ],
+      "call": "Deque_마지막({d})"
+    },
+    {
+      "id": "std_deque_empty",
+      "verb": "확인하다",
+      "object_head": "Deque_비어있음",
+      "slots": {
+        "d": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "d"
+      ],
+      "call": "Deque_비어있는가({d})"
+    },
+    {
+      "id": "std_deque_size",
+      "verb": "구하다",
+      "object_head": "Deque_크기",
+      "slots": {
+        "d": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "d"
+      ],
+      "call": "Deque_크기({d})"
+    },
+    {
+      "id": "std_deque_clear",
+      "verb": "비우다",
+      "object_head": "Deque",
+      "slots": {
+        "d": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "d"
+      ],
+      "call": "Deque_비우기({d})"
+    },
+    {
+      "id": "std_convert_parse_int",
+      "verb": "파싱하다",
+      "object_head": "정수",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "radix": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "radix"
+      ],
+      "call": "정수_파싱({text}, {radix})"
+    },
+    {
+      "id": "std_convert_fmt_int",
+      "verb": "형식화하다",
+      "object_head": "정수",
+      "slots": {
+        "val": [
+          "의"
+        ],
+        "radix": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "val",
+        "radix"
+      ],
+      "call": "정수_형식화({val}, {radix})"
+    },
+    {
+      "id": "std_convert_parse_float",
+      "verb": "파싱하다",
+      "object_head": "실수",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "실수_파싱({text})"
+    },
+    {
+      "id": "std_convert_fmt_float",
+      "verb": "형식화하다",
+      "object_head": "실수",
+      "slots": {
+        "val": [
+          "의"
+        ],
+        "digits": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "val",
+        "digits"
+      ],
+      "call": "실수_형식화({val}, {digits})"
+    },
+    {
+      "id": "std_convert_format",
+      "verb": "형식화하다",
+      "object_head": "문자열",
+      "slots": {
+        "fmt": [
+          "로",
+          "으로"
+        ],
+        "vals": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "fmt",
+        "vals"
+      ],
+      "call": "형식화({fmt}, {vals})"
+    },
+    {
+      "id": "std_crypto_encode",
+      "verb": "인코딩하다",
+      "object_head": "암호_데이터",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "인코딩({value})"
+    },
+    {
+      "id": "std_crypto_decode",
+      "verb": "디코딩하다",
+      "object_head": "암호_데이터",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "디코딩({value})"
+    },
+    {
+      "id": "std_crypto_safe_decode",
+      "verb": "디코딩하다",
+      "object_head": "안전한_데이터",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "안전한_디코딩({value})"
+    },
+    {
+      "id": "std_crypto_hash",
+      "verb": "계산하다",
+      "object_head": "해시",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "해시({text})"
+    },
+    {
+      "id": "std_crypto_hash_eq",
+      "verb": "확인하다",
+      "object_head": "해시_동일",
+      "slots": {
+        "h1": [
+          "와",
+          "과"
+        ],
+        "h2": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "h1",
+        "h2"
+      ],
+      "call": "해시_동일한가({h1}, {h2})"
+    },
+    {
+      "id": "std_crypto_pw_hash",
+      "verb": "해시하다",
+      "object_head": "비밀번호",
+      "slots": {
+        "pw": [
+          "의"
+        ],
+        "salt": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "pw",
+        "salt"
+      ],
+      "call": "비밀번호_해시({pw}, {salt})"
+    },
+    {
+      "id": "std_crypto_pw_verify",
+      "verb": "검증하다",
+      "object_head": "비밀번호",
+      "slots": {
+        "pw": [
+          "의"
+        ],
+        "salt": [
+          "로",
+          "으로"
+        ],
+        "stored": [
+          "와",
+          "과"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "pw",
+        "salt",
+        "stored"
+      ],
+      "call": "비밀번호_검증({pw}, {salt}, {stored})"
+    },
+    {
+      "id": "std_crypto_verify_checksum",
+      "verb": "검증하다",
+      "object_head": "체크섬",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "검증_체크섬({value})"
+    },
+    {
+      "id": "std_crypto_verify_file",
+      "verb": "검증하다",
+      "object_head": "파일_해시",
+      "slots": {
+        "path": [
+          "의"
+        ],
+        "expected": [
+          "로",
+          "으로",
+          "와",
+          "과"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path",
+        "expected"
+      ],
+      "call": "파일_검증({path}, {expected})"
+    },
+    {
+      "id": "std_crypto_encrypt",
+      "verb": "암호화하다",
+      "object_head": "데이터",
+      "slots": {
+        "plain": [
+          "의"
+        ],
+        "key": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "plain",
+        "key"
+      ],
+      "call": "암호화({plain}, {key})"
+    },
+    {
+      "id": "std_crypto_decrypt",
+      "verb": "복호화하다",
+      "object_head": "데이터",
+      "slots": {
+        "cipher": [
+          "의"
+        ],
+        "key": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "cipher",
+        "key"
+      ],
+      "call": "복호화({cipher}, {key})"
+    },
+    {
+      "id": "std_crypto_safe_enc",
+      "verb": "암호화하다",
+      "object_head": "안전한_데이터",
+      "slots": {
+        "plain": [
+          "의"
+        ],
+        "key": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "plain",
+        "key"
+      ],
+      "call": "안전한_암호화({plain}, {key})"
+    },
+    {
+      "id": "std_crypto_safe_dec",
+      "verb": "복호화하다",
+      "object_head": "안전한_데이터",
+      "slots": {
+        "cipher": [
+          "의"
+        ],
+        "key": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "cipher",
+        "key"
+      ],
+      "call": "안전한_복호화({cipher}, {key})"
+    },
+    {
+      "id": "std_crypto_rot13",
+      "verb": "암호화하다",
+      "object_head": "ROT13",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "ROT13({text})"
+    },
+    {
+      "id": "std_crypto_rot13_dec",
+      "verb": "복호화하다",
+      "object_head": "ROT13",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "ROT13_복호화({text})"
+    },
+    {
+      "id": "std_crypto_token",
+      "verb": "생성하다",
+      "object_head": "토큰",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "토큰_생성()"
+    },
+    {
+      "id": "std_crypto_short_token",
+      "verb": "생성하다",
+      "object_head": "짧은_토큰",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "짧은_토큰()"
+    },
+    {
+      "id": "std_crypto_otp",
+      "verb": "생성하다",
+      "object_head": "OTP",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "OTP_생성()"
+    },
+    {
+      "id": "std_crypto_pin",
+      "verb": "생성하다",
+      "object_head": "PIN",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "PIN_생성()"
+    },
+    {
+      "id": "std_crypto_pw_gen",
+      "verb": "생성하다",
+      "object_head": "비밀번호",
+      "slots": {
+        "len": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "len"
+      ],
+      "call": "비밀번호_생성({len})"
+    },
+    {
+      "id": "std_crypto_session_id",
+      "verb": "생성하다",
+      "object_head": "세션_ID",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "세션_ID_생성()"
+    },
+    {
+      "id": "std_crypto_sign",
+      "verb": "생성하다",
+      "object_head": "서명",
+      "slots": {
+        "data": [
+          "의"
+        ],
+        "key": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "data",
+        "key"
+      ],
+      "call": "서명_생성({data}, {key})"
+    },
+    {
+      "id": "std_crypto_verify_sign",
+      "verb": "검증하다",
+      "object_head": "서명",
+      "slots": {
+        "data": [
+          "의"
+        ],
+        "sig": [
+          "와",
+          "과"
+        ],
+        "key": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "data",
+        "sig",
+        "key"
+      ],
+      "call": "서명_검증({data}, {sig}, {key})"
+    },
+    {
+      "id": "std_crypto_fingerprint",
+      "verb": "생성하다",
+      "object_head": "지문",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "지문_생성({value})"
+    },
+    {
+      "id": "std_crypto_uuid",
+      "verb": "생성하다",
+      "object_head": "UUID",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "UUID_생성()"
+    },
+    {
+      "id": "std_crypto_pw_strength",
+      "verb": "측정하다",
+      "object_head": "비밀번호_강도",
+      "slots": {
+        "pw": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "pw"
+      ],
+      "call": "비밀번호_강도({pw})"
+    },
+    {
+      "id": "std_crypto_strong_pw",
+      "verb": "확인하다",
+      "object_head": "강한_비밀번호",
+      "slots": {
+        "pw": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "pw"
+      ],
+      "call": "강한_비밀번호인가({pw})"
+    },
+    {
+      "id": "std_crypto_sufficient_key",
+      "verb": "확인하다",
+      "object_head": "충분한_키",
+      "slots": {
+        "key": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "key"
+      ],
+      "call": "충분한_키인가({key})"
+    },
+    {
+      "id": "std_crypto_safe_cmp",
+      "verb": "비교하다",
+      "object_head": "안전한_값",
+      "slots": {
+        "a": [
+          "와",
+          "과"
+        ],
+        "b": [
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "안전한_비교({a}, {b})"
+    },
+    {
+      "id": "std_date_leap",
+      "verb": "확인하다",
+      "object_head": "윤년",
+      "slots": {
+        "year": [
+          "의",
+          "가",
+          "이"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "year"
+      ],
+      "call": "윤년인가({year})"
+    },
+    {
+      "id": "std_date_month_days",
+      "verb": "구하다",
+      "object_head": "월_일수",
+      "slots": {
+        "year": [
+          "의"
+        ],
+        "month": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "year",
+        "month"
+      ],
+      "call": "월_일수({year}, {month})"
+    },
+    {
+      "id": "std_date_to_days",
+      "verb": "변환하다",
+      "object_head": "날짜_일수",
+      "slots": {
+        "year": [
+          "의"
+        ],
+        "month": [
+          "에"
+        ],
+        "day": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "year",
+        "month",
+        "day"
+      ],
+      "call": "날짜_에서_일수({year}, {month}, {day})"
+    },
+    {
+      "id": "std_date_from_days",
+      "verb": "변환하다",
+      "object_head": "일수_날짜",
+      "slots": {
+        "days": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "days"
+      ],
+      "call": "일수_에서_날짜({days})"
+    },
+    {
+      "id": "std_date_weekday",
+      "verb": "구하다",
+      "object_head": "요일",
+      "slots": {
+        "days": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "days"
+      ],
+      "call": "요일({days})"
+    },
+    {
+      "id": "std_date_decompose",
+      "verb": "분해하다",
+      "object_head": "날짜",
+      "slots": {
+        "ts": [
+          "의"
+        ],
+        "tz": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "ts",
+        "tz"
+      ],
+      "call": "날짜_분해({ts}, {tz})"
+    },
+    {
+      "id": "std_date_format",
+      "verb": "형식화하다",
+      "object_head": "날짜",
+      "slots": {
+        "ts": [
+          "의"
+        ],
+        "fmt": [
+          "로",
+          "으로"
+        ],
+        "tz": [
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "ts",
+        "fmt",
+        "tz"
+      ],
+      "call": "날짜_형식화({ts}, {fmt}, {tz})"
+    },
+    {
+      "id": "std_date_parse",
+      "verb": "파싱하다",
+      "object_head": "날짜",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "날짜_파싱({text})"
+    },
+    {
+      "id": "std_db_create_table",
+      "verb": "생성하다",
+      "object_head": "DB_테이블",
+      "slots": {
+        "db": [
+          "에"
+        ],
+        "table": [
+          "의"
+        ],
+        "cols": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db",
+        "table",
+        "cols"
+      ],
+      "call": "DB_테이블_생성({db}, {table}, {cols})",
+      "privileged": true
+    },
+    {
+      "id": "std_db_drop_table",
+      "verb": "삭제하다",
+      "object_head": "DB_테이블",
+      "slots": {
+        "db": [
+          "에서"
+        ],
+        "table": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db",
+        "table"
+      ],
+      "call": "DB_테이블_삭제({db}, {table})",
+      "privileged": true
+    },
+    {
+      "id": "std_db_has_table",
+      "verb": "확인하다",
+      "object_head": "DB_테이블",
+      "slots": {
+        "db": [
+          "에",
+          "에서"
+        ],
+        "table": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db",
+        "table"
+      ],
+      "call": "DB_테이블_존재하는가({db}, {table})"
+    },
+    {
+      "id": "std_db_insert",
+      "verb": "삽입하다",
+      "object_head": "DB_행",
+      "slots": {
+        "db": [
+          "에"
+        ],
+        "table": [
+          "의"
+        ],
+        "data": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db",
+        "table",
+        "data"
+      ],
+      "call": "DB_삽입({db}, {table}, {data})",
+      "privileged": true
+    },
+    {
+      "id": "std_db_select",
+      "verb": "조회하다",
+      "object_head": "DB_행",
+      "slots": {
+        "db": [
+          "에서"
+        ],
+        "table": [
+          "의"
+        ],
+        "cond": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db",
+        "table",
+        "cond"
+      ],
+      "call": "DB_조회({db}, {table}, {cond})"
+    },
+    {
+      "id": "std_db_update",
+      "verb": "수정하다",
+      "object_head": "DB_행",
+      "slots": {
+        "db": [
+          "에서"
+        ],
+        "table": [
+          "의"
+        ],
+        "data": [
+          "로",
+          "으로"
+        ],
+        "cond": [
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db",
+        "table",
+        "data",
+        "cond"
+      ],
+      "call": "DB_수정({db}, {table}, {data}, {cond})",
+      "privileged": true
+    },
+    {
+      "id": "std_db_delete",
+      "verb": "삭제하다",
+      "object_head": "DB_행",
+      "slots": {
+        "db": [
+          "에서"
+        ],
+        "table": [
+          "의"
+        ],
+        "cond": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db",
+        "table",
+        "cond"
+      ],
+      "call": "DB_삭제({db}, {table}, {cond})",
+      "privileged": true
+    },
+    {
+      "id": "std_db_tx_begin",
+      "verb": "시작하다",
+      "object_head": "DB_트랜잭션",
+      "slots": {
+        "db": [
+          "에서",
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db"
+      ],
+      "call": "DB_트랜잭션_시작({db})",
+      "privileged": true
+    },
+    {
+      "id": "std_db_commit",
+      "verb": "커밋하다",
+      "object_head": "DB_트랜잭션",
+      "slots": {
+        "db": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db"
+      ],
+      "call": "DB_커밋({db})",
+      "privileged": true
+    },
+    {
+      "id": "std_db_rollback",
+      "verb": "롤백하다",
+      "object_head": "DB_트랜잭션",
+      "slots": {
+        "db": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "db"
+      ],
+      "call": "DB_롤백({db})",
+      "privileged": true
+    },
+    {
+      "id": "std_db_first_row",
+      "verb": "추출하다",
+      "object_head": "DB_첫행",
+      "slots": {
+        "res": [
+          "에서",
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "res"
+      ],
+      "call": "DB_결과_첫행({res})"
+    },
+    {
+      "id": "std_db_row_count",
+      "verb": "구하다",
+      "object_head": "DB_행수",
+      "slots": {
+        "res": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "res"
+      ],
+      "call": "DB_결과_행수({res})"
+    },
+    {
+      "id": "std_http_get",
+      "verb": "보내다",
+      "object_head": "GET_요청",
+      "slots": {
+        "url": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "url"
+      ],
+      "call": "GET({url})",
+      "privileged": true
+    },
+    {
+      "id": "std_http_post",
+      "verb": "보내다",
+      "object_head": "POST_요청",
+      "slots": {
+        "url": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "body": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "url",
+        "body"
+      ],
+      "call": "POST({url}, {body})",
+      "privileged": true
+    },
+    {
+      "id": "std_http_put",
+      "verb": "보내다",
+      "object_head": "PUT_요청",
+      "slots": {
+        "url": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "body": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "url",
+        "body"
+      ],
+      "call": "PUT({url}, {body})",
+      "privileged": true
+    },
+    {
+      "id": "std_http_delete",
+      "verb": "보내다",
+      "object_head": "DELETE_요청",
+      "slots": {
+        "url": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "url"
+      ],
+      "call": "DELETE({url})",
+      "privileged": true
+    },
+    {
+      "id": "std_http_status",
+      "verb": "구하다",
+      "object_head": "응답_상태",
+      "slots": {
+        "resp": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "resp"
+      ],
+      "call": "응답_상태({resp})"
+    },
+    {
+      "id": "std_http_body",
+      "verb": "추출하다",
+      "object_head": "응답_본문",
+      "slots": {
+        "resp": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "resp"
+      ],
+      "call": "응답_본문({resp})"
+    },
+    {
+      "id": "std_http_headers",
+      "verb": "추출하다",
+      "object_head": "응답_헤더",
+      "slots": {
+        "resp": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "resp"
+      ],
+      "call": "응답_헤더({resp})"
+    },
+    {
+      "id": "std_http_find_header",
+      "verb": "찾다",
+      "object_head": "헤더",
+      "slots": {
+        "headers": [
+          "에서",
+          "의"
+        ],
+        "key": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "headers",
+        "key"
+      ],
+      "call": "헤더_찾기({headers}, {key})"
+    },
+    {
+      "id": "std_http_ok",
+      "verb": "확인하다",
+      "object_head": "응답_성공",
+      "slots": {
+        "resp": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "resp"
+      ],
+      "call": "성공인가({resp})"
+    },
+    {
+      "id": "std_http_json_get",
+      "verb": "요청하다",
+      "object_head": "JSON_GET",
+      "slots": {
+        "url": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "url"
+      ],
+      "call": "JSON_GET({url})",
+      "privileged": true
+    },
+    {
+      "id": "std_http_json_post",
+      "verb": "요청하다",
+      "object_head": "JSON_POST",
+      "slots": {
+        "url": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "data": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "url",
+        "data"
+      ],
+      "call": "JSON_POST({url}, {data})",
+      "privileged": true
+    },
+    {
+      "id": "std_http_json_put",
+      "verb": "요청하다",
+      "object_head": "JSON_PUT",
+      "slots": {
+        "url": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "data": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "url",
+        "data"
+      ],
+      "call": "JSON_PUT({url}, {data})",
+      "privileged": true
+    },
+    {
+      "id": "std_http_json_delete",
+      "verb": "요청하다",
+      "object_head": "JSON_DELETE",
+      "slots": {
+        "url": [
+          "에",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "url"
+      ],
+      "call": "JSON_DELETE({url})",
+      "privileged": true
+    },
+    {
+      "id": "std_http_rest_client",
+      "verb": "생성하다",
+      "object_head": "REST_클라이언트",
+      "slots": {
+        "url": [
+          "로",
+          "으로",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "url"
+      ],
+      "call": "REST_클라이언트({url})"
+    },
+    {
+      "id": "std_http_rest_get",
+      "verb": "요청하다",
+      "object_head": "REST_GET",
+      "slots": {
+        "client": [
+          "에서",
+          "로",
+          "으로"
+        ],
+        "path": [
+          "의",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "client",
+        "path"
+      ],
+      "call": "REST_GET({client}, {path})",
+      "privileged": true
+    },
+    {
+      "id": "std_http_rest_post",
+      "verb": "요청하다",
+      "object_head": "REST_POST",
+      "slots": {
+        "client": [
+          "에서"
+        ],
+        "path": [
+          "에"
+        ],
+        "data": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "client",
+        "path",
+        "data"
+      ],
+      "call": "REST_POST({client}, {path}, {data})",
+      "privileged": true
+    },
+    {
+      "id": "std_http_query_str",
+      "verb": "생성하다",
+      "object_head": "쿼리_문자열",
+      "slots": {
+        "params": [
+          "로",
+          "으로",
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "params"
+      ],
+      "call": "쿼리_문자열({params})"
+    },
+    {
+      "id": "std_io_safe_read",
+      "verb": "읽다",
+      "object_head": "안전한_파일",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "안전하게_읽기({path})"
+    },
+    {
+      "id": "std_io_safe_lines",
+      "verb": "읽다",
+      "object_head": "안전한_줄별파일",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "안전하게_줄별_읽기({path})"
+    },
+    {
+      "id": "std_io_file_empty",
+      "verb": "확인하다",
+      "object_head": "파일_비어있음",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일_비어있나({path})"
+    },
+    {
+      "id": "std_io_line_count",
+      "verb": "구하다",
+      "object_head": "파일_줄수",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일_줄수({path})"
+    },
+    {
+      "id": "std_io_dir_empty",
+      "verb": "확인하다",
+      "object_head": "디렉토리_비어있음",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "디렉토리_비어있나({path})"
+    },
+    {
+      "id": "std_io_write_lines",
+      "verb": "쓰다",
+      "object_head": "줄별_파일",
+      "slots": {
+        "path": [
+          "에"
+        ],
+        "lines": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path",
+        "lines"
+      ],
+      "call": "줄별_쓰기({path}, {lines})",
+      "privileged": true
+    },
+    {
+      "id": "std_io_filter_ext",
+      "verb": "필터링하다",
+      "object_head": "확장자_파일",
+      "slots": {
+        "path": [
+          "에서"
+        ],
+        "ext": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path",
+        "ext"
+      ],
+      "call": "확장자로_필터링({path}, {ext})"
+    },
+    {
+      "id": "std_io_search_lines",
+      "verb": "검색하다",
+      "object_head": "파일_줄",
+      "slots": {
+        "path": [
+          "에서"
+        ],
+        "query": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path",
+        "query"
+      ],
+      "call": "줄_검색({path}, {query})"
+    },
+    {
+      "id": "std_io_touch",
+      "verb": "생성하다",
+      "object_head": "빈파일",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "빈파일_생성({path})",
+      "privileged": true
+    },
+    {
+      "id": "std_io_append_lines",
+      "verb": "추가하다",
+      "object_head": "여러줄",
+      "slots": {
+        "path": [
+          "에"
+        ],
+        "lines": [
+          "의",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path",
+        "lines"
+      ],
+      "call": "여러줄_추가({path}, {lines})",
+      "privileged": true
+    },
+    {
+      "id": "std_json_get",
+      "verb": "가져오다",
+      "object_head": "JSON_값",
+      "slots": {
+        "obj": [
+          "에서",
+          "의"
+        ],
+        "key": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "obj",
+        "key"
+      ],
+      "call": "JSON_가져오기({obj}, {key})"
+    },
+    {
+      "id": "std_json_add",
+      "verb": "추가하다",
+      "object_head": "JSON_항목",
+      "slots": {
+        "obj": [
+          "에"
+        ],
+        "key": [
+          "로",
+          "으로"
+        ],
+        "val": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "obj",
+        "key",
+        "val"
+      ],
+      "call": "JSON_추가({obj}, {key}, {val})"
+    },
+    {
+      "id": "std_json_del",
+      "verb": "제거하다",
+      "object_head": "JSON_항목",
+      "slots": {
+        "obj": [
+          "에서"
+        ],
+        "key": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "obj",
+        "key"
+      ],
+      "call": "JSON_제거({obj}, {key})"
+    },
+    {
+      "id": "std_json_keys",
+      "verb": "추출하다",
+      "object_head": "JSON_키목록",
+      "slots": {
+        "obj": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "obj"
+      ],
+      "call": "JSON_키목록({obj})"
+    },
+    {
+      "id": "std_json_values",
+      "verb": "추출하다",
+      "object_head": "JSON_값목록",
+      "slots": {
+        "obj": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "obj"
+      ],
+      "call": "JSON_값목록({obj})"
+    },
+    {
+      "id": "std_json_has",
+      "verb": "확인하다",
+      "object_head": "JSON_키",
+      "slots": {
+        "obj": [
+          "에",
+          "에서"
+        ],
+        "key": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "obj",
+        "key"
+      ],
+      "call": "JSON_키존재({obj}, {key})"
+    },
+    {
+      "id": "std_json_merge",
+      "verb": "병합하다",
+      "object_head": "JSON",
+      "slots": {
+        "o1": [
+          "와",
+          "과"
+        ],
+        "o2": [
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "o1",
+        "o2"
+      ],
+      "call": "JSON_병합({o1}, {o2})"
+    },
+    {
+      "id": "std_json_empty",
+      "verb": "생성하다",
+      "object_head": "빈_JSON객체",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "JSON_빈객체()"
+    },
+    {
+      "id": "std_json_from_arrays",
+      "verb": "변환하다",
+      "object_head": "JSON객체",
+      "slots": {
+        "keys": [
+          "와",
+          "과"
+        ],
+        "vals": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "keys",
+        "vals"
+      ],
+      "call": "배열을_JSON객체로({keys}, {vals})"
+    },
+    {
+      "id": "std_json_pretty",
+      "verb": "출력하다",
+      "object_head": "JSON",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "JSON_예쁘게출력({value})"
+    },
+    {
+      "id": "std_json_safe_read",
+      "verb": "읽다",
+      "object_head": "안전한_JSON",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "JSON_안전하게읽기({path})"
+    },
+    {
+      "id": "std_json_find",
+      "verb": "찾다",
+      "object_head": "JSON_항목",
+      "slots": {
+        "arr": [
+          "에서"
+        ],
+        "key": [
+          "의"
+        ],
+        "val": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "key",
+        "val"
+      ],
+      "call": "JSON_찾기({arr}, {key}, {val})"
+    },
+    {
+      "id": "std_json_filter",
+      "verb": "필터링하다",
+      "object_head": "JSON",
+      "slots": {
+        "arr": [
+          "에서"
+        ],
+        "key": [
+          "의"
+        ],
+        "val": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "key",
+        "val"
+      ],
+      "call": "JSON_필터링({arr}, {key}, {val})"
+    },
+    {
+      "id": "std_math_max2",
+      "verb": "구하다",
+      "object_head": "두수_최댓값",
+      "slots": {
+        "a": [
+          "와",
+          "과"
+        ],
+        "b": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "최댓값({a}, {b})"
+    },
+    {
+      "id": "std_math_min2",
+      "verb": "구하다",
+      "object_head": "두수_최솟값",
+      "slots": {
+        "a": [
+          "와",
+          "과"
+        ],
+        "b": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "최솟값({a}, {b})"
+    },
+    {
+      "id": "std_math_arr_max",
+      "verb": "구하다",
+      "object_head": "최댓값",
+      "slots": {
+        "arr": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr"
+      ],
+      "call": "배열_최댓값({arr})"
+    },
+    {
+      "id": "std_math_arr_min",
+      "verb": "구하다",
+      "object_head": "최솟값",
+      "slots": {
+        "arr": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr"
+      ],
+      "call": "배열_최솟값({arr})"
+    },
+    {
+      "id": "std_math_pow",
+      "verb": "계산하다",
+      "object_head": "거듭제곱",
+      "slots": {
+        "base": [
+          "의"
+        ],
+        "exp": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "base",
+        "exp"
+      ],
+      "call": "거듭제곱({base}, {exp})"
+    },
+    {
+      "id": "std_math_fact",
+      "verb": "계산하다",
+      "object_head": "계승",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "계승({value})"
+    },
+    {
+      "id": "std_math_gcd",
+      "verb": "구하다",
+      "object_head": "최대공약수",
+      "slots": {
+        "a": [
+          "와",
+          "과"
+        ],
+        "b": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "최대공약수({a}, {b})"
+    },
+    {
+      "id": "std_math_lcm",
+      "verb": "구하다",
+      "object_head": "최소공배수",
+      "slots": {
+        "a": [
+          "와",
+          "과"
+        ],
+        "b": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "최소공배수({a}, {b})"
+    },
+    {
+      "id": "std_math_isprime",
+      "verb": "확인하다",
+      "object_head": "소수",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "소수인가({value})"
+    },
+    {
+      "id": "std_math_clamp",
+      "verb": "제한하다",
+      "object_head": "범위_값",
+      "slots": {
+        "val": [
+          "의"
+        ],
+        "lo": [
+          "부터"
+        ],
+        "hi": [
+          "까지"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "val",
+        "lo",
+        "hi"
+      ],
+      "call": "제한({val}, {lo}, {hi})"
+    },
+    {
+      "id": "std_os_home",
+      "verb": "구하다",
+      "object_head": "홈_디렉토리",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "홈_디렉토리()"
+    },
+    {
+      "id": "std_os_add_path",
+      "verb": "추가하다",
+      "object_head": "PATH",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "PATH에_추가({path})",
+      "privileged": true
+    },
+    {
+      "id": "std_os_save_cwd",
+      "verb": "저장하다",
+      "object_head": "작업_디렉토리",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "작업_디렉토리_저장()",
+      "privileged": true
+    },
+    {
+      "id": "std_os_restore_cwd",
+      "verb": "복원하다",
+      "object_head": "작업_디렉토리",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "작업_디렉토리_복원({path})",
+      "privileged": true
+    },
+    {
+      "id": "std_os_safe_mkdir",
+      "verb": "생성하다",
+      "object_head": "안전한_디렉토리",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "안전한_디렉토리_생성({path})",
+      "privileged": true
+    },
+    {
+      "id": "std_os_safe_rm",
+      "verb": "삭제하다",
+      "object_head": "안전한_파일",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "안전한_파일_삭제({path})",
+      "privileged": true
+    },
+    {
+      "id": "std_os_size_kb",
+      "verb": "구하다",
+      "object_head": "파일_크기_KB",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일_크기_KB({path})"
+    },
+    {
+      "id": "std_os_size_mb",
+      "verb": "구하다",
+      "object_head": "파일_크기_MB",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일_크기_MB({path})"
+    },
+    {
+      "id": "std_os_backup",
+      "verb": "백업하다",
+      "object_head": "파일",
+      "slots": {
+        "path": [
+          "의",
+          "에서",
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "path"
+      ],
+      "call": "파일_백업({path})",
+      "privileged": true
+    },
+    {
+      "id": "std_os_is_win",
+      "verb": "확인하다",
+      "object_head": "Windows",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "Windows인가()"
+    },
+    {
+      "id": "std_os_is_mac",
+      "verb": "확인하다",
+      "object_head": "macOS",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "macOS인가()"
+    },
+    {
+      "id": "std_os_is_linux",
+      "verb": "확인하다",
+      "object_head": "Linux",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "Linux인가()"
+    },
+    {
+      "id": "std_os_is_unix",
+      "verb": "확인하다",
+      "object_head": "Unix",
+      "slots": {
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [],
+      "call": "Unix인가()"
+    },
+    {
+      "id": "std_rand_gen",
+      "verb": "생성하다",
+      "object_head": "난수_생성기",
+      "slots": {
+        "seed": [
+          "로",
+          "으로",
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "seed"
+      ],
+      "call": "난수_생성기({seed})"
+    },
+    {
+      "id": "std_rand_next",
+      "verb": "생성하다",
+      "object_head": "다음_난수",
+      "slots": {
+        "gen": [
+          "에서",
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "gen"
+      ],
+      "call": "난수_다음({gen})"
+    },
+    {
+      "id": "std_rand_range",
+      "verb": "생성하다",
+      "object_head": "범위_난수",
+      "slots": {
+        "gen": [
+          "에서"
+        ],
+        "lo": [
+          "부터"
+        ],
+        "hi": [
+          "까지"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "gen",
+        "lo",
+        "hi"
+      ],
+      "call": "난수_범위({gen}, {lo}, {hi})"
+    },
+    {
+      "id": "std_rand_float",
+      "verb": "생성하다",
+      "object_head": "난수_실수",
+      "slots": {
+        "gen": [
+          "에서",
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "gen"
+      ],
+      "call": "난수_실수({gen})"
+    },
+    {
+      "id": "std_rand_shuffle",
+      "verb": "섞다",
+      "object_head": "배열",
+      "slots": {
+        "gen": [
+          "로",
+          "으로"
+        ],
+        "arr": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "gen",
+        "arr"
+      ],
+      "call": "난수_섞기({gen}, {arr})"
+    },
+    {
+      "id": "std_rand_choice",
+      "verb": "선택하다",
+      "object_head": "난수_항목",
+      "slots": {
+        "gen": [
+          "로",
+          "으로"
+        ],
+        "arr": [
+          "에서",
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "gen",
+        "arr"
+      ],
+      "call": "난수_선택({gen}, {arr})"
+    },
+    {
+      "id": "std_regex_isdigit",
+      "verb": "검사하다",
+      "object_head": "숫자_형식",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "숫자인가({text})"
+    },
+    {
+      "id": "std_regex_isint",
+      "verb": "검사하다",
+      "object_head": "정수_형식",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "정수_형식인가({text})"
+    },
+    {
+      "id": "std_regex_isfloat",
+      "verb": "검사하다",
+      "object_head": "실수_형식",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "실수_형식인가({text})"
+    },
+    {
+      "id": "std_regex_isalpha",
+      "verb": "검사하다",
+      "object_head": "영문_형식",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "영문인가({text})"
+    },
+    {
+      "id": "std_regex_ishangul",
+      "verb": "검사하다",
+      "object_head": "한글_형식",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "한글인가({text})"
+    },
+    {
+      "id": "std_regex_isalnum",
+      "verb": "검사하다",
+      "object_head": "영문숫자_형식",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "영문숫자인가({text})"
+    },
+    {
+      "id": "std_regex_isdate",
+      "verb": "검사하다",
+      "object_head": "날짜_형식",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "날짜_형식인가({text})"
+    },
+    {
+      "id": "std_regex_istime",
+      "verb": "검사하다",
+      "object_head": "시간_형식",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "시간_형식인가({text})"
+    },
+    {
+      "id": "std_regex_zipcode",
+      "verb": "검증하다",
+      "object_head": "우편번호",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "우편번호_검증({text})"
+    },
+    {
+      "id": "std_regex_trim",
+      "verb": "제거하다",
+      "object_head": "공백",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "공백_제거({text})"
+    },
+    {
+      "id": "std_regex_squash_ws",
+      "verb": "정리하다",
+      "object_head": "연속_공백",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "연속_공백_정리({text})"
+    },
+    {
+      "id": "std_regex_words",
+      "verb": "추출하다",
+      "object_head": "단어",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "단어_추출({text})"
+    },
+    {
+      "id": "std_regex_nums",
+      "verb": "추출하다",
+      "object_head": "숫자",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "숫자_추출({text})"
+    },
+    {
+      "id": "std_regex_strip_special",
+      "verb": "제거하다",
+      "object_head": "특수문자",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "특수문자_제거({text})"
+    },
+    {
+      "id": "std_regex_emails",
+      "verb": "추출하다",
+      "object_head": "이메일",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "이메일_추출({text})"
+    },
+    {
+      "id": "std_regex_urls",
+      "verb": "추출하다",
+      "object_head": "URL",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "URL_추출({text})"
+    },
+    {
+      "id": "std_regex_phones",
+      "verb": "추출하다",
+      "object_head": "전화번호",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "전화번호_추출({text})"
+    },
+    {
+      "id": "std_regex_camel_snake",
+      "verb": "변환하다",
+      "object_head": "스네이크케이스",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "카멜케이스를_스네이크케이스로({text})"
+    },
+    {
+      "id": "std_regex_pw_strength",
+      "verb": "검사하다",
+      "object_head": "비밀번호_강도",
+      "slots": {
+        "pw": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "pw"
+      ],
+      "call": "비밀번호_강도_검사({pw})"
+    },
+    {
+      "id": "std_regex_strip_html",
+      "verb": "제거하다",
+      "object_head": "HTML_태그",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "HTML_태그_제거({text})"
+    },
+    {
+      "id": "std_regex_norm_nl",
+      "verb": "정리하다",
+      "object_head": "줄바꿈",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "줄바꿈_정리({text})"
+    },
+    {
+      "id": "std_search_lower_bound",
+      "verb": "찾다",
+      "object_head": "하한",
+      "slots": {
+        "arr": [
+          "에서"
+        ],
+        "val": [
+          "의"
+        ],
+        "cmp": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "val",
+        "cmp"
+      ],
+      "call": "하한({arr}, {val}, {cmp})"
+    },
+    {
+      "id": "std_search_upper_bound",
+      "verb": "찾다",
+      "object_head": "상한",
+      "slots": {
+        "arr": [
+          "에서"
+        ],
+        "val": [
+          "의"
+        ],
+        "cmp": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "val",
+        "cmp"
+      ],
+      "call": "상한({arr}, {val}, {cmp})"
+    },
+    {
+      "id": "std_search_bsearch",
+      "verb": "탐색하다",
+      "object_head": "이진_탐색",
+      "slots": {
+        "arr": [
+          "에서"
+        ],
+        "val": [
+          "의"
+        ],
+        "cmp": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "val",
+        "cmp"
+      ],
+      "call": "이진_탐색({arr}, {val}, {cmp})"
+    },
+    {
+      "id": "std_search_heapsort",
+      "verb": "정렬하다",
+      "object_head": "힙_정렬",
+      "slots": {
+        "arr": [
+          "의"
+        ],
+        "cmp": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "cmp"
+      ],
+      "call": "힙_정렬({arr}, {cmp})"
+    },
+    {
+      "id": "std_search_reverse",
+      "verb": "뒤집다",
+      "object_head": "배열",
+      "slots": {
+        "arr": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr"
+      ],
+      "call": "제자리_뒤집기({arr})"
+    },
+    {
+      "id": "std_str_repeat",
+      "verb": "반복하다",
+      "object_head": "문자열",
+      "slots": {
+        "text": [
+          "의"
+        ],
+        "count": [
+          "만큼",
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "count"
+      ],
+      "call": "반복({text}, {count})"
+    },
+    {
+      "id": "std_str_join",
+      "verb": "결합하다",
+      "object_head": "문자열",
+      "slots": {
+        "arr": [
+          "의"
+        ],
+        "sep": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "arr",
+        "sep"
+      ],
+      "call": "결합({arr}, {sep})"
+    },
+    {
+      "id": "std_str_empty",
+      "verb": "확인하다",
+      "object_head": "문자열_비어있음",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "비어있는가({text})"
+    },
+    {
+      "id": "std_str_eq",
+      "verb": "비교하다",
+      "object_head": "문자열_동등",
+      "slots": {
+        "s1": [
+          "와",
+          "과"
+        ],
+        "s2": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "s1",
+        "s2"
+      ],
+      "call": "같은가({s1}, {s2})"
+    },
+    {
+      "id": "std_str_reverse",
+      "verb": "뒤집다",
+      "object_head": "문자열",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "역순({text})"
+    },
+    {
+      "id": "std_str_pad_left",
+      "verb": "채우다",
+      "object_head": "오른쪽_정렬",
+      "slots": {
+        "text": [
+          "의"
+        ],
+        "width": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "width"
+      ],
+      "call": "오른쪽_채우기({text}, {width})"
+    },
+    {
+      "id": "std_str_pad_right",
+      "verb": "채우다",
+      "object_head": "왼쪽_정렬",
+      "slots": {
+        "text": [
+          "의"
+        ],
+        "width": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "width"
+      ],
+      "call": "왼쪽_채우기({text}, {width})"
+    },
+    {
+      "id": "std_str_title",
+      "verb": "만들다",
+      "object_head": "제목_형식",
+      "slots": {
+        "text": [
+          "의"
+        ],
+        "width": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "width"
+      ],
+      "call": "제목_형식({text}, {width})"
+    },
+    {
+      "id": "std_text_find_pos",
+      "verb": "찾다",
+      "object_head": "위치_인덱스",
+      "slots": {
+        "text": [
+          "에서"
+        ],
+        "needle": [
+          "의"
+        ],
+        "start": [
+          "부터"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "needle",
+        "start"
+      ],
+      "call": "위치_찾기({text}, {needle}, {start})"
+    },
+    {
+      "id": "std_text_rfind",
+      "verb": "찾다",
+      "object_head": "마지막_위치",
+      "slots": {
+        "text": [
+          "에서"
+        ],
+        "needle": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "needle"
+      ],
+      "call": "마지막_위치_찾기({text}, {needle})"
+    },
+    {
+      "id": "std_text_count",
+      "verb": "세기하다",
+      "object_head": "부분문자열_개수",
+      "slots": {
+        "text": [
+          "에서"
+        ],
+        "needle": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "needle"
+      ],
+      "call": "개수_세기({text}, {needle})"
+    },
+    {
+      "id": "std_text_startswith",
+      "verb": "확인하다",
+      "object_head": "접두사",
+      "slots": {
+        "text": [
+          "가",
+          "이",
+          "의"
+        ],
+        "prefix": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "prefix"
+      ],
+      "call": "시작하는가({text}, {prefix})"
+    },
+    {
+      "id": "std_text_endswith",
+      "verb": "확인하다",
+      "object_head": "접미사",
+      "slots": {
+        "text": [
+          "가",
+          "이",
+          "의"
+        ],
+        "suffix": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "suffix"
+      ],
+      "call": "끝나는가({text}, {suffix})"
+    },
+    {
+      "id": "std_text_trim",
+      "verb": "다듬다",
+      "object_head": "텍스트",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text"
+      ],
+      "call": "다듬기({text})"
+    },
+    {
+      "id": "std_text_tokenize",
+      "verb": "나누다",
+      "object_head": "토큰",
+      "slots": {
+        "text": [
+          "의",
+          "에서"
+        ],
+        "delims": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "delims"
+      ],
+      "call": "토큰_나누기({text}, {delims})"
+    },
+    {
+      "id": "std_text_cmp",
+      "verb": "비교하다",
+      "object_head": "텍스트",
+      "slots": {
+        "a": [
+          "와",
+          "과"
+        ],
+        "b": [
+          "에"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "call": "텍스트_비교({a}, {b})"
+    },
+    {
+      "id": "std_text_replace_all",
+      "verb": "치환하다",
+      "object_head": "모두",
+      "slots": {
+        "text": [
+          "에서"
+        ],
+        "old": [
+          "의"
+        ],
+        "new": [
+          "로",
+          "으로"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "text",
+        "old",
+        "new"
+      ],
+      "call": "모두_바꾸기({text}, {old}, {new})"
+    },
+    {
+      "id": "std_time_diff",
+      "verb": "구하다",
+      "object_head": "시간_차이",
+      "slots": {
+        "t1": [
+          "와",
+          "과"
+        ],
+        "t2": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "t1",
+        "t2"
+      ],
+      "call": "시간_차이({t1}, {t2})"
+    },
+    {
+      "id": "std_time_add_days",
+      "verb": "더하다",
+      "object_head": "일수",
+      "slots": {
+        "ts": [
+          "에"
+        ],
+        "days": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "ts",
+        "days"
+      ],
+      "call": "날짜_더하기({ts}, {days})"
+    },
+    {
+      "id": "std_time_sub_days",
+      "verb": "빼다",
+      "object_head": "일수",
+      "slots": {
+        "ts": [
+          "에서"
+        ],
+        "days": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "ts",
+        "days"
+      ],
+      "call": "날짜_빼기({ts}, {days})"
+    },
+    {
+      "id": "std_time_year",
+      "verb": "추출하다",
+      "object_head": "연도",
+      "slots": {
+        "ts": [
+          "에서",
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "ts"
+      ],
+      "call": "년_추출({ts})"
+    },
+    {
+      "id": "std_time_iso",
+      "verb": "변환하다",
+      "object_head": "ISO_날짜",
+      "slots": {
+        "ts": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "ts"
+      ],
+      "call": "ISO_날짜({ts})"
+    },
+    {
+      "id": "std_time_is_past",
+      "verb": "확인하다",
+      "object_head": "과거",
+      "slots": {
+        "ts": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "ts"
+      ],
+      "call": "과거_확인({ts})"
+    },
+    {
+      "id": "std_time_is_future",
+      "verb": "확인하다",
+      "object_head": "미래",
+      "slots": {
+        "ts": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "ts"
+      ],
+      "call": "미래_확인({ts})"
+    },
+    {
+      "id": "std_utils_is_int",
+      "verb": "확인하다",
+      "object_head": "정수_여부",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "정수인가({value})"
+    },
+    {
+      "id": "std_utils_is_float",
+      "verb": "확인하다",
+      "object_head": "실수_여부",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "실수인가({value})"
+    },
+    {
+      "id": "std_utils_is_str",
+      "verb": "확인하다",
+      "object_head": "문자열_여부",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "문자열인가({value})"
+    },
+    {
+      "id": "std_utils_is_arr",
+      "verb": "확인하다",
+      "object_head": "배열_여부",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "배열인가({value})"
+    },
+    {
+      "id": "std_utils_is_fn",
+      "verb": "확인하다",
+      "object_head": "함수_여부",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "함수인가({value})"
+    },
+    {
+      "id": "std_utils_in_range",
+      "verb": "확인하다",
+      "object_head": "범위",
+      "slots": {
+        "val": [
+          "의"
+        ],
+        "lo": [
+          "부터"
+        ],
+        "hi": [
+          "까지"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "val",
+        "lo",
+        "hi"
+      ],
+      "call": "범위_안에({val}, {lo}, {hi})"
+    },
+    {
+      "id": "std_utils_is_pos",
+      "verb": "확인하다",
+      "object_head": "양수",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "양수인가({value})"
+    },
+    {
+      "id": "std_utils_is_neg",
+      "verb": "확인하다",
+      "object_head": "음수",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "음수인가({value})"
+    },
+    {
+      "id": "std_utils_is_even",
+      "verb": "확인하다",
+      "object_head": "짝수",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "짝수인가({value})"
+    },
+    {
+      "id": "std_utils_is_odd",
+      "verb": "확인하다",
+      "object_head": "홀수",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "홀수인가({value})"
+    },
+    {
+      "id": "std_utils_int_char",
+      "verb": "변환하다",
+      "object_head": "정수_문자",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "정수를_문자로({value})"
+    },
+    {
+      "id": "std_utils_bool_str",
+      "verb": "변환하다",
+      "object_head": "참거짓_문자열",
+      "slots": {
+        "value": [
+          "의",
+          "에서"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "value"
+      ],
+      "call": "참거짓을_문자열로({value})"
+    },
+    {
+      "id": "std_utils_select",
+      "verb": "선택하다",
+      "object_head": "조건_값",
+      "slots": {
+        "cond": [
+          "에"
+        ],
+        "tval": [
+          "와",
+          "과"
+        ],
+        "fval": [
+          "의"
+        ],
+        "object": [
+          "을",
+          "를"
+        ]
+      },
+      "required": [
+        "cond",
+        "tval",
+        "fval"
+      ],
+      "call": "선택({cond}, {tval}, {fval})"
+    }
+  ]
+}

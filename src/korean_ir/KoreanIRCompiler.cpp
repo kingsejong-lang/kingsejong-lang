@@ -2,7 +2,7 @@
  * @file KoreanIRCompiler.cpp
  * @brief Implementation of the four-stage Controlled Procedural Korean compiler and KSJ lowerer.
  * @author KingSejong Team
- * @date 2026-12-02
+ * @date 2026-12-07
  */
 
 #include "korean_ir/KoreanIRCompiler.h"
@@ -284,6 +284,256 @@ bool stripAnySuffix(
     return false;
 }
 
+bool isSignedNumberToken(std::string_view s)
+{
+    if (!s.empty() && s.front() == '-')
+    {
+        return s.size() > 1 && isNumberToken(s.substr(1));
+    }
+    return isNumberToken(s);
+}
+
+std::string escapeKsjString(std::string_view s)
+{
+    std::string out;
+    out.reserve(s.size() + 8);
+    for (const char c : s)
+    {
+        if (c == '\\' || c == '"')
+        {
+            out += '\\';
+        }
+        out += c;
+    }
+    return out;
+}
+
+std::vector<std::string> expandParticleAllomorphs(const std::string& p)
+{
+    if (p == "을" || p == "를")
+    {
+        return {"을", "를"};
+    }
+    if (p == "이" || p == "가")
+    {
+        return {"이", "가"};
+    }
+    if (p == "은" || p == "는")
+    {
+        return {"은", "는"};
+    }
+    if (p == "로" || p == "으로")
+    {
+        return {"로", "으로"};
+    }
+    if (p == "와" || p == "과")
+    {
+        return {"와", "과"};
+    }
+    if (p == "으로부터" || p == "로부터")
+    {
+        return {"으로부터", "로부터"};
+    }
+    return {p};
+}
+
+bool isMarkdownTableSeparator(std::string_view line)
+{
+    const std::string trimmed = InflectionNormalizer::trim(line);
+    if (trimmed.empty() || trimmed.find('|') == std::string::npos || trimmed.find('-') == std::string::npos)
+    {
+        return false;
+    }
+    std::string_view inner(trimmed);
+    if (!inner.empty() && inner.front() == '|')
+    {
+        inner.remove_prefix(1);
+    }
+    if (!inner.empty() && inner.back() == '|')
+    {
+        inner.remove_suffix(1);
+    }
+    if (inner.empty())
+    {
+        return false;
+    }
+    size_t pos = 0;
+    size_t cellCount = 0;
+    while (pos <= inner.size())
+    {
+        const size_t bar = inner.find('|', pos);
+        const std::string_view rawCell = (bar == std::string_view::npos)
+            ? inner.substr(pos)
+            : inner.substr(pos, bar - pos);
+        const std::string cell = InflectionNormalizer::trim(rawCell);
+        if (cell.empty())
+        {
+            return false;
+        }
+        bool hasDash = false;
+        for (const char c : cell)
+        {
+            if (c == '-')
+            {
+                hasDash = true;
+            }
+            else if (c != ':')
+            {
+                return false;
+            }
+        }
+        if (!hasDash)
+        {
+            return false;
+        }
+        ++cellCount;
+        if (bar == std::string_view::npos)
+        {
+            break;
+        }
+        pos = bar + 1;
+    }
+    return cellCount >= 1;
+}
+
+std::vector<std::string> parseMarkdownTableRow(std::string_view line)
+{
+    const std::string trimmed = InflectionNormalizer::trim(line);
+    std::string_view inner(trimmed);
+    if (!inner.empty() && inner.front() == '|')
+    {
+        inner.remove_prefix(1);
+    }
+    if (!inner.empty() && inner.back() == '|')
+    {
+        inner.remove_suffix(1);
+    }
+    std::vector<std::string> cells;
+    size_t pos = 0;
+    while (pos <= inner.size())
+    {
+        const size_t bar = inner.find('|', pos);
+        const std::string_view rawCell = (bar == std::string_view::npos)
+            ? inner.substr(pos)
+            : inner.substr(pos, bar - pos);
+        cells.push_back(InflectionNormalizer::trim(rawCell));
+        if (bar == std::string_view::npos)
+        {
+            break;
+        }
+        pos = bar + 1;
+    }
+    return cells;
+}
+
+std::string formatTableCell(std::string_view cell)
+{
+    if (isSignedNumberToken(cell) || cell == "참" || cell == "거짓")
+    {
+        return std::string(cell);
+    }
+    if (cell.size() >= 2 &&
+        ((cell.front() == '"' && cell.back() == '"') ||
+         (cell.front() == '\'' && cell.back() == '\'')))
+    {
+        const std::string_view unquoted = cell.substr(1, cell.size() - 2);
+        return "\"" + escapeKsjString(unquoted) + "\"";
+    }
+    return "\"" + escapeKsjString(cell) + "\"";
+}
+
+std::string extractQuotedTarget(std::string_view text)
+{
+    for (const char q : {'"', '\''})
+    {
+        const size_t open = text.find(q);
+        if (open != std::string_view::npos)
+        {
+            const size_t close = text.find(q, open + 1);
+            if (close != std::string_view::npos && close > open + 1)
+            {
+                return std::string(text.substr(open + 1, close - open - 1));
+            }
+        }
+    }
+    return "*";
+}
+
+bool containsAny(std::string_view text, const std::vector<std::string_view>& needles)
+{
+    for (const auto needle : needles)
+    {
+        if (text.find(needle) != std::string_view::npos)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string enforceConstraintsOnKsj(
+    const std::string& ksjCode,
+    const std::vector<WorkflowConstraint>& activeConstraints)
+{
+    if (activeConstraints.empty() || ksjCode.empty())
+    {
+        return ksjCode;
+    }
+    const auto codeLines = splitLines(ksjCode);
+    std::vector<std::string> outLines;
+    outLines.reserve(codeLines.size());
+
+    for (const std::string& line : codeLines)
+    {
+        size_t lead = 0;
+        while (lead < line.size() && line[lead] == ' ')
+        {
+            ++lead;
+        }
+        const std::string linePad = line.substr(0, lead);
+
+        for (const auto& c : activeConstraints)
+        {
+            bool violated = false;
+            const bool targetMatches = (c.target == "*" || line.find(c.target) != std::string::npos);
+            if (c.kind == "deny_file_delete" &&
+                line.find("파일_삭제(") != std::string::npos &&
+                targetMatches)
+            {
+                violated = true;
+            }
+            else if (c.kind == "deny_file_write" &&
+                     line.find("파일_쓰기(") != std::string::npos &&
+                     targetMatches)
+            {
+                violated = true;
+            }
+            else if (c.kind == "deny_network" &&
+                     (line.find("HTTP_") != std::string::npos ||
+                      line.find("응답_받기(") != std::string::npos ||
+                      line.find("JSON_GET(") != std::string::npos ||
+                      line.find("JSON_POST(") != std::string::npos ||
+                      line.find("JSON_PUT(") != std::string::npos ||
+                      line.find("JSON_DELETE(") != std::string::npos ||
+                      line.find("REST_GET(") != std::string::npos ||
+                      line.find("REST_POST(") != std::string::npos) &&
+                     targetMatches)
+            {
+                violated = true;
+            }
+
+            if (violated)
+            {
+                outLines.push_back(
+                    linePad + "던지다 \"제약 위반: " + escapeKsjString(c.rawSentence) + "\"");
+                break;
+            }
+        }
+        outLines.push_back(line);
+    }
+    return joinLines(outLines);
+}
+
 bool parseListItem(const std::string& raw, size_t& outIndent, std::string& outStmt)
 {
     size_t i = 0;
@@ -296,7 +546,7 @@ bool parseListItem(const std::string& raw, size_t& outIndent, std::string& outSt
     {
         return false;
     }
-    if (raw[i] == '-')
+    if (raw[i] == '-' || raw[i] == '*')
     {
         ++i;
     }
@@ -452,12 +702,158 @@ std::string normalizeRhsValue(const std::string& rhs, const DomainSchema& schema
     return rhs;
 }
 
-CompileResult makeError(CompileOutcome outcome, std::string message)
+CompileResult makeError(
+    CompileOutcome outcome,
+    std::string message,
+    int mdLine = 1,
+    int mdColStart = 1,
+    int mdColEnd = 1)
 {
     CompileResult res;
     res.outcome = outcome;
-    res.errors.push_back(std::move(message));
+    res.errors.push_back(message);
+    res.diagnostics.push_back(DiagnosticEntry{
+        mdLine,
+        mdColStart,
+        std::max(mdColStart, mdColEnd),
+        "error",
+        outcomeToString(outcome),
+        std::move(message),
+    });
     return res;
+}
+
+bool extractEventWhenName(const std::string& stem, std::string& outEventName)
+{
+    const auto words = splitWhitespaceTokens(stem);
+    if (words.size() == 2 && (words[1] == "발생할" || words[1] == "발생될"))
+    {
+        std::string eventName;
+        if (stripAnySuffix(words[0], {"이", "가"}, eventName) &&
+            InflectionNormalizer::isIdentifierToken(eventName))
+        {
+            outEventName = std::move(eventName);
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string normalizeWhenStemToCondition(const std::string& stemRaw)
+{
+    std::string stem = InflectionNormalizer::trim(stemRaw);
+    if (stem.empty())
+    {
+        return stem;
+    }
+
+    static const std::vector<std::pair<std::string_view, std::string_view>> kReplacements = {
+        {"었을", "었으면"},
+        {"았을", "았으면"},
+        {"일", "이면"},
+        {"할", "하면"},
+        {"될", "되면"},
+        {"을", "으면"},
+        {"인", "이면"},
+        {"는", "면"},
+        {"은", "으면"},
+    };
+
+    const auto spans = whitespaceTokenSpans(stem);
+    if (spans.empty())
+    {
+        return stem;
+    }
+
+    const size_t lastStart = spans.back().first;
+    const size_t lastEnd = spans.back().second;
+    const std::string lastTok = stem.substr(lastStart, lastEnd - lastStart);
+    const std::string prefix = stem.substr(0, lastStart);
+
+    // Handle spaced copula like "90 이상 일" -> "90 이상이면"
+    if ((lastTok == "일" || lastTok == "인") && spans.size() >= 2)
+    {
+        return InflectionNormalizer::trim(prefix) + "이면";
+    }
+
+    for (const auto& [ending, replacement] : kReplacements)
+    {
+        if (InflectionNormalizer::endsWith(lastTok, ending) && lastTok.size() > ending.size())
+        {
+            return prefix + stripSuffix(lastTok, ending) + std::string(replacement);
+        }
+    }
+
+    // Handle ㄹ-coda adnominal form like "클" -> "크면"
+    if (lastTok.size() >= 3)
+    {
+        size_t i = 0;
+        size_t charStart = 0;
+        size_t charLen = 0;
+        while (i < lastTok.size())
+        {
+            const size_t len = common::getUTF8CharLength(static_cast<unsigned char>(lastTok[i]));
+            if (len == 0 || i + len > lastTok.size())
+            {
+                charLen = 0;
+                break;
+            }
+            charStart = i;
+            charLen = len;
+            i += len;
+        }
+        if (charLen > 0)
+        {
+            char32_t cp = 0;
+            if (common::decodeSingleUTF8Char(lastTok.substr(charStart, charLen), cp))
+            {
+                if (const auto jamo = InflectionNormalizer::decomposeSyllable(cp);
+                    jamo.has_value() && jamo->jong == 8) // Rieul coda
+                {
+                    HangulJamo noCoda = *jamo;
+                    noCoda.jong = 0;
+                    return prefix + lastTok.substr(0, charStart) +
+                           InflectionNormalizer::composeSyllable(noCoda) + "면";
+                }
+            }
+        }
+    }
+
+    return stem;
+}
+
+std::string normalizeInvariantToCondition(const std::string& rawBody)
+{
+    std::string body = InflectionNormalizer::trim(rawBody);
+    if (InflectionNormalizer::endsWith(body, " 되어서는") && body.size() > std::string_view(" 되어서는").size())
+    {
+        std::string left = InflectionNormalizer::trim(stripSuffix(body, " 되어서는"));
+        std::string stripped;
+        if (stripAnySuffix(left, {"이", "가"}, stripped) && !stripped.empty())
+        {
+            return stripped + "이면";
+        }
+        return left;
+    }
+
+    static const std::vector<std::pair<std::string_view, std::string_view>> kNorms = {
+        {"비어서는", "비었으면"},
+        {"이어서는", "이면"},
+        {"여서는", "이면"},
+        {"되어서는", "되면"},
+        {"어서는", "으면"},
+        {"아서는", "으면"},
+        {"서는", ""},
+    };
+
+    for (const auto& [ending, rep] : kNorms)
+    {
+        if (InflectionNormalizer::endsWith(body, ending) && body.size() > ending.size())
+        {
+            return stripSuffix(body, ending) + std::string(rep);
+        }
+    }
+    return body;
 }
 
 } // namespace
@@ -538,19 +934,26 @@ CompileResult KoreanIRCompiler::compileDocument(const std::string& doc) const
     const std::string rawSha256 = sha256Hex(doc);
     const std::vector<std::string> lines = splitLines(doc);
 
+    DomainSchema activeSchema = schema_;
+    DiscourseContext discourse;
+
     bool inGate = false;
     bool inCodeBlock = false;
     std::string codeLang;
     std::vector<std::string> ksjLines;
+    SourceMap sourceMap;
     std::vector<std::string> warnings;
-    DiscourseContext discourse;
+    std::vector<WorkflowConstraint> constraints;
     bool hadQualitative = false;
     bool procOpen = false;
+    std::string pendingTableName;
+    int lastEmittedMdLine = 1;
 
     struct BlockFrame
     {
-        size_t indent;
+        size_t indent = 0;
         std::string kind;
+        bool isParagraphScope = false;
     };
     std::vector<BlockFrame> blockStack;
 
@@ -558,13 +961,134 @@ CompileResult KoreanIRCompiler::compileDocument(const std::string& doc) const
         return std::string(blockStack.size() * 4 + (procOpen ? 4 : 0), ' ');
     };
 
-    for (const std::string& raw : lines)
+    const auto computeSpan = [](const std::string& raw, int& colStart, int& colEnd, std::string& trimmed) {
+        size_t lead = 0;
+        while (lead < raw.size() && isAsciiSpace(raw[lead]))
+        {
+            ++lead;
+        }
+        trimmed = InflectionNormalizer::trim(raw);
+        if (trimmed.empty())
+        {
+            colStart = 1;
+            colEnd = 1;
+        }
+        else
+        {
+            colStart = static_cast<int>(lead) + 1;
+            colEnd = std::max(colStart, static_cast<int>(lead + trimmed.size()));
+        }
+    };
+
+    const auto emitKsj = [&](const std::string& code,
+                             int mdLine,
+                             int mdColStart,
+                             int mdColEnd,
+                             const std::string& mdText,
+                             bool allowEmptySingleLine = false) {
+        if (code.empty() && !allowEmptySingleLine)
+        {
+            return;
+        }
+        lastEmittedMdLine = std::max(1, mdLine);
+        size_t pos = 0;
+        while (true)
+        {
+            const size_t nl = code.find('\n', pos);
+            const std::string single = (nl == std::string::npos)
+                ? code.substr(pos)
+                : code.substr(pos, nl - pos);
+            ksjLines.push_back(single);
+            const int ksjLine = static_cast<int>(ksjLines.size());
+            sourceMap.addMapping(SourceMapEntry{
+                ksjLine,
+                std::max(1, mdLine),
+                std::max(1, mdColStart),
+                std::max(std::max(1, mdColStart), mdColEnd),
+                mdText,
+            });
+            if (nl == std::string::npos)
+            {
+                break;
+            }
+            pos = nl + 1;
+        }
+    };
+
+    const auto finalizeError = [&](CompileResult errRes,
+                                   int mdLine,
+                                   int mdColStart,
+                                   int mdColEnd,
+                                   const std::string& sentenceText) -> CompileResult {
+        if (errRes.diagnostics.empty() && !errRes.errors.empty())
+        {
+            errRes.diagnostics.push_back(DiagnosticEntry{
+                mdLine,
+                mdColStart,
+                std::max(mdColStart, mdColEnd),
+                "error",
+                outcomeToString(errRes.outcome),
+                errRes.errors.front(),
+            });
+        }
+        else
+        {
+            for (auto& d : errRes.diagnostics)
+            {
+                d.mdLine = mdLine;
+                d.mdColStart = mdColStart;
+                d.mdColEnd = std::max(mdColStart, mdColEnd);
+            }
+        }
+        if (errRes.outcome == CompileOutcome::AMBIGUITY_ERROR && !errRes.disambiguation.has_value())
+        {
+            errRes.disambiguation = Disambiguator::analyze(sentenceText, activeSchema, discourse);
+        }
+        return errRes;
+    };
+
+    const auto openWhenBlock = [&](const std::string& whenLine,
+                                   size_t indent,
+                                   bool isParagraphScope,
+                                   int mdLine,
+                                   int mdColStart,
+                                   int mdColEnd,
+                                   const std::string& mdText) -> std::optional<CompileResult> {
+        const std::string basePad = makePad();
+        const std::string whenStem = InflectionNormalizer::trim(stripSuffix(whenLine, "때:"));
+        std::string eventName;
+        if (extractEventWhenName(whenStem, eventName))
+        {
+            emitKsj(basePad + "함수 " + eventName + "_발생시() {", mdLine, mdColStart, mdColEnd, mdText);
+            blockStack.push_back({indent, "event", isParagraphScope});
+            return std::nullopt;
+        }
+
+        const std::string condText = normalizeWhenStemToCondition(whenStem);
+        std::string condKsj;
+        if (auto condErr = parseConditionClause(condText, activeSchema, discourse, condKsj);
+            condErr.has_value())
+        {
+            return finalizeError(*condErr, mdLine, mdColStart, mdColEnd, whenLine);
+        }
+        emitKsj(basePad + "만약 (" + condKsj + ") {", mdLine, mdColStart, mdColEnd, mdText);
+        blockStack.push_back({indent, "if", isParagraphScope});
+        return std::nullopt;
+    };
+
+    for (size_t lineIdx = 0; lineIdx < lines.size(); ++lineIdx)
     {
-        const std::string stripped = InflectionNormalizer::trim(raw);
+        const std::string& raw = lines[lineIdx];
+        const int mdLine = static_cast<int>(lineIdx) + 1;
+        int mdColStart = 1;
+        int mdColEnd = 1;
+        std::string stripped;
+        computeSpan(raw, mdColStart, mdColEnd, stripped);
 
         // Code fence escape hatch (```ksj)
         if (InflectionNormalizer::startsWith(stripped, "```"))
         {
+            pendingTableName.clear();
             if (!inCodeBlock)
             {
                 inCodeBlock = true;
@@ -582,7 +1106,7 @@ CompileResult KoreanIRCompiler::compileDocument(const std::string& doc) const
         {
             if (codeLang == "ksj")
             {
-                ksjLines.push_back(raw);
+                emitKsj(raw, mdLine, mdColStart, mdColEnd, stripped, /*allowEmptySingleLine=*/true);
             }
             continue;
         }
@@ -595,17 +1119,29 @@ CompileResult KoreanIRCompiler::compileDocument(const std::string& doc) const
         // Markdown headings close open blocks/procedures BEFORE updating gate state.
         if (stripped.front() == '#')
         {
+            pendingTableName.clear();
             while (!blockStack.empty())
             {
                 blockStack.pop_back();
-                ksjLines.push_back(makePad() + "}");
+                emitKsj(makePad() + "}", mdLine, mdColStart, mdColEnd, stripped);
             }
             if (procOpen)
             {
-                ksjLines.push_back("}");
+                emitKsj("}", mdLine, mdColStart, mdColEnd, stripped);
                 procOpen = false;
             }
             const std::string headingText = stripLeadingHashes(stripped);
+            if (InflectionNormalizer::endsWith(headingText, "때:"))
+            {
+                inGate = true;
+                if (auto err = openWhenBlock(
+                        headingText, 0, /*isParagraphScope=*/true, mdLine, mdColStart, mdColEnd, stripped);
+                    err.has_value())
+                {
+                    return *err;
+                }
+                continue;
+            }
             if (headingText == "절차" ||
                 InflectionNormalizer::endsWith(headingText, "하기") ||
                 InflectionNormalizer::endsWith(headingText, "절차"))
@@ -620,14 +1156,25 @@ CompileResult KoreanIRCompiler::compileDocument(const std::string& doc) const
         }
 
         // Procedure definition header inside gate
-        if (inGate && InflectionNormalizer::endsWith(stripped, "하려면:"))
+        if (inGate && InflectionNormalizer::endsWith(stripped, "려면:"))
         {
-            CompileResult res = parseProcedureHeader(stripped, discourse);
+            pendingTableName.clear();
+            while (!blockStack.empty())
+            {
+                blockStack.pop_back();
+                emitKsj(makePad() + "}", mdLine, mdColStart, mdColEnd, stripped);
+            }
+            if (procOpen)
+            {
+                emitKsj("}", mdLine, mdColStart, mdColEnd, stripped);
+                procOpen = false;
+            }
+            CompileResult res = parseProcedureHeader(stripped, activeSchema, discourse);
             if (res.outcome != CompileOutcome::COMPILED)
             {
-                return res;
+                return finalizeError(res, mdLine, mdColStart, mdColEnd, stripped);
             }
-            ksjLines.push_back(res.ksjCode);
+            emitKsj(res.ksjCode, mdLine, mdColStart, mdColEnd, stripped);
             procOpen = true;
             continue;
         }
@@ -635,10 +1182,131 @@ CompileResult KoreanIRCompiler::compileDocument(const std::string& doc) const
         // Out-of-gate prose: never execute; record warning if action-like
         if (!inGate)
         {
-            if (looksLikeActionSentence(stripped))
+            if (looksLikeActionSentence(stripped, activeSchema.registeredVerbs()))
             {
                 warnings.push_back("Out-of-gate procedural-looking prose ignored: '" + stripped + "'");
             }
+            continue;
+        }
+
+        // Markdown table inside gate: "| col1 | col2 |" followed by separator "|---|---|"
+        if (InflectionNormalizer::startsWith(stripped, "|") &&
+            lineIdx + 1 < lines.size() &&
+            isMarkdownTableSeparator(lines[lineIdx + 1]))
+        {
+            const std::vector<std::string> headers = parseMarkdownTableRow(stripped);
+            if (headers.empty())
+            {
+                return makeError(
+                    CompileOutcome::COMPILE_ERROR,
+                    "Empty Markdown table header.",
+                    mdLine,
+                    mdColStart,
+                    mdColEnd);
+            }
+
+            // Skip separator row
+            ++lineIdx;
+
+            std::vector<std::string> dictEntries;
+            while (lineIdx + 1 < lines.size())
+            {
+                const std::string nextTrimmed = InflectionNormalizer::trim(lines[lineIdx + 1]);
+                if (!InflectionNormalizer::startsWith(nextTrimmed, "|"))
+                {
+                    break;
+                }
+                ++lineIdx;
+                const int rowMdLine = static_cast<int>(lineIdx) + 1;
+                int rowColStart = 1;
+                int rowColEnd = 1;
+                std::string rowTrimmed;
+                computeSpan(lines[lineIdx], rowColStart, rowColEnd, rowTrimmed);
+
+                const std::vector<std::string> cells = parseMarkdownTableRow(rowTrimmed);
+                if (cells.size() != headers.size())
+                {
+                    return makeError(
+                        CompileOutcome::COMPILE_ERROR,
+                        "Markdown table row column count mismatch.",
+                        rowMdLine,
+                        rowColStart,
+                        rowColEnd);
+                }
+
+                std::string dictLit = "{";
+                for (size_t ci = 0; ci < headers.size(); ++ci)
+                {
+                    if (ci > 0)
+                    {
+                        dictLit += ", ";
+                    }
+                    dictLit += "\"" + escapeKsjString(headers[ci]) + "\": " + formatTableCell(cells[ci]);
+                }
+                dictLit += "}";
+                dictEntries.push_back(std::move(dictLit));
+            }
+
+            const std::string varName = pendingTableName.empty() ? "표_데이터" : pendingTableName;
+            pendingTableName.clear();
+
+            std::string arrLit = "[";
+            for (size_t di = 0; di < dictEntries.size(); ++di)
+            {
+                if (di > 0)
+                {
+                    arrLit += ", ";
+                }
+                arrLit += dictEntries[di];
+            }
+            arrLit += "]";
+
+            emitKsj(makePad() + varName + " = " + arrLit, mdLine, mdColStart, mdColEnd, stripped);
+            discourse.definedIdentifiers.insert(varName);
+            discourse.topic = varName;
+
+            std::string elemName;
+            if (const EntityDef* existingColl = activeSchema.findEntity(varName);
+                existingColl != nullptr && !existingColl->element.empty())
+            {
+                elemName = existingColl->element;
+            }
+            else if (InflectionNormalizer::endsWith(varName, "들") &&
+                     varName.size() > std::string_view("들").size())
+            {
+                elemName = stripSuffix(varName, "들");
+            }
+            else
+            {
+                elemName = varName + "_항목";
+            }
+
+            EntityDef collDef{"Collection", elemName, {"길이"}};
+            if (const EntityDef* existingColl = activeSchema.findEntity(varName); existingColl != nullptr)
+            {
+                collDef.attrs = existingColl->attrs;
+                if (std::find(collDef.attrs.begin(), collDef.attrs.end(), "길이") == collDef.attrs.end())
+                {
+                    collDef.attrs.push_back("길이");
+                }
+            }
+            activeSchema.registerEntity(varName, std::move(collDef));
+
+            EntityDef elemDef{"Record", "", headers};
+            if (const EntityDef* existingElem = activeSchema.findEntity(elemName); existingElem != nullptr)
+            {
+                elemDef.type = existingElem->type;
+                elemDef.element = existingElem->element;
+                elemDef.attrs = existingElem->attrs;
+                for (const auto& h : headers)
+                {
+                    if (std::find(elemDef.attrs.begin(), elemDef.attrs.end(), h) == elemDef.attrs.end())
+                    {
+                        elemDef.attrs.push_back(h);
+                    }
+                }
+            }
+            activeSchema.registerEntity(elemName, std::move(elemDef));
             continue;
         }
 
@@ -647,11 +1315,73 @@ CompileResult KoreanIRCompiler::compileDocument(const std::string& doc) const
         std::string stmtText;
         if (!parseListItem(raw, itemIndent, stmtText))
         {
+            // Standalone non-list "~할 때:" paragraph trigger inside gate
+            if (InflectionNormalizer::endsWith(stripped, "때:"))
+            {
+                pendingTableName.clear();
+                while (!blockStack.empty())
+                {
+                    blockStack.pop_back();
+                    emitKsj(makePad() + "}", mdLine, mdColStart, mdColEnd, stripped);
+                }
+                if (auto err = openWhenBlock(
+                        stripped, 0, /*isParagraphScope=*/true, mdLine, mdColStart, mdColEnd, stripped);
+                    err.has_value())
+                {
+                    return *err;
+                }
+                continue;
+            }
+
+            // Optional table name hint before a Markdown table
+            bool matchedTableHint = false;
+            if (!stripped.empty() && stripped.back() == ':' &&
+                !InflectionNormalizer::endsWith(stripped, "려면:") &&
+                !InflectionNormalizer::endsWith(stripped, "이면:") &&
+                !InflectionNormalizer::endsWith(stripped, "다면:") &&
+                !InflectionNormalizer::endsWith(stripped, "아니면:") &&
+                !InflectionNormalizer::endsWith(stripped, "때:"))
+            {
+                const std::string cand = InflectionNormalizer::trim(
+                    std::string_view(stripped).substr(0, stripped.size() - 1));
+                if (InflectionNormalizer::isIdentifierToken(cand))
+                {
+                    pendingTableName = cand;
+                    matchedTableHint = true;
+                }
+                else
+                {
+                    const auto hintTokens = splitWhitespaceTokens(cand);
+                    if (hintTokens.size() >= 2 && InflectionNormalizer::isIdentifierToken(hintTokens.back()))
+                    {
+                        pendingTableName = hintTokens.back();
+                        matchedTableHint = true;
+                    }
+                }
+            }
+            else if (InflectionNormalizer::startsWith(stripped, "데이터:"))
+            {
+                const std::string cand = InflectionNormalizer::trim(
+                    std::string_view(stripped).substr(std::string_view("데이터:").size()));
+                if (InflectionNormalizer::isIdentifierToken(cand))
+                {
+                    pendingTableName = cand;
+                    matchedTableHint = true;
+                }
+            }
+            if (!matchedTableHint)
+            {
+                pendingTableName.clear();
+            }
             continue;
         }
 
+        pendingTableName.clear();
+
         // Close indented blocks when dedenting
-        while (!blockStack.empty() && itemIndent <= blockStack.back().indent)
+        while (!blockStack.empty() &&
+               !blockStack.back().isParagraphScope &&
+               itemIndent <= blockStack.back().indent)
         {
             if (InflectionNormalizer::startsWith(stmtText, "아니면:") &&
                 blockStack.back().kind == "if" &&
@@ -660,7 +1390,7 @@ CompileResult KoreanIRCompiler::compileDocument(const std::string& doc) const
                 break;
             }
             blockStack.pop_back();
-            ksjLines.push_back(makePad() + "}");
+            emitKsj(makePad() + "}", mdLine, mdColStart, mdColEnd, stripped);
         }
 
         const std::string basePad = makePad();
@@ -670,13 +1400,22 @@ CompileResult KoreanIRCompiler::compileDocument(const std::string& doc) const
         {
             if (blockStack.empty() || blockStack.back().kind != "if")
             {
-                return makeError(
-                    CompileOutcome::AMBIGUITY_ERROR,
-                    "Dangling '아니면:' ambiguity without matching indented 'if' block.");
+                return finalizeError(
+                    makeError(
+                        CompileOutcome::AMBIGUITY_ERROR,
+                        "Dangling '아니면:' ambiguity without matching indented 'if' block.",
+                        mdLine,
+                        mdColStart,
+                        mdColEnd),
+                    mdLine,
+                    mdColStart,
+                    mdColEnd,
+                    stmtText);
             }
+            const bool parentParagraphScope = blockStack.back().isParagraphScope;
             blockStack.pop_back();
-            ksjLines.push_back(makePad() + "} 아니면 {");
-            blockStack.push_back({itemIndent, "else"});
+            emitKsj(makePad() + "} 아니면 {", mdLine, mdColStart, mdColEnd, stripped);
+            blockStack.push_back({itemIndent, "else", parentParagraphScope});
             continue;
         }
 
@@ -686,40 +1425,55 @@ CompileResult KoreanIRCompiler::compileDocument(const std::string& doc) const
         {
             const std::string condText = stmtText.substr(0, stmtText.size() - 1);
             std::string condKsj;
-            if (auto condErr = parseConditionClause(condText, discourse, condKsj); condErr.has_value())
+            if (auto condErr = parseConditionClause(condText, activeSchema, discourse, condKsj);
+                condErr.has_value())
             {
-                return *condErr;
+                return finalizeError(*condErr, mdLine, mdColStart, mdColEnd, stmtText);
             }
-            ksjLines.push_back(basePad + "만약 (" + condKsj + ") {");
-            blockStack.push_back({itemIndent, "if"});
+            emitKsj(basePad + "만약 (" + condKsj + ") {", mdLine, mdColStart, mdColEnd, stripped);
+            blockStack.push_back({itemIndent, "if", /*isParagraphScope=*/false});
+            continue;
+        }
+
+        // List-item "~할 때:" block header
+        if (InflectionNormalizer::endsWith(stmtText, "때:"))
+        {
+            if (auto err = openWhenBlock(
+                    stmtText, itemIndent, /*isParagraphScope=*/false, mdLine, mdColStart, mdColEnd, stripped);
+                err.has_value())
+            {
+                return *err;
+            }
             continue;
         }
 
         // Compile individual gated procedural sentence
-        CompileResult sentRes = compileSentence(stmtText, discourse, basePad);
+        CompileResult sentRes = compileSentence(stmtText, activeSchema, discourse, basePad, mdLine);
         if (sentRes.outcome == CompileOutcome::AMBIGUITY_ERROR ||
             sentRes.outcome == CompileOutcome::UNKNOWN_VERB_ERROR ||
             sentRes.outcome == CompileOutcome::COMPILE_ERROR)
         {
-            return sentRes;
+            return finalizeError(std::move(sentRes), mdLine, mdColStart, mdColEnd, stmtText);
         }
         if (sentRes.outcome == CompileOutcome::QUALITATIVE_EFFECT)
         {
             hadQualitative = true;
         }
-        ksjLines.push_back(sentRes.ksjCode);
+        const std::string guardedKsj = enforceConstraintsOnKsj(sentRes.ksjCode, constraints);
+        emitKsj(guardedKsj, mdLine, mdColStart, mdColEnd, stripped);
         warnings.insert(warnings.end(), sentRes.warnings.begin(), sentRes.warnings.end());
+        constraints.insert(constraints.end(), sentRes.constraints.begin(), sentRes.constraints.end());
     }
 
     // Close remaining open blocks and procedure body
     while (!blockStack.empty())
     {
         blockStack.pop_back();
-        ksjLines.push_back(makePad() + "}");
+        emitKsj(makePad() + "}", lastEmittedMdLine, 1, 1, "}");
     }
     if (procOpen)
     {
-        ksjLines.push_back("}");
+        emitKsj("}", lastEmittedMdLine, 1, 1, "}");
     }
 
     if (ksjLines.empty())
@@ -727,6 +1481,7 @@ CompileResult KoreanIRCompiler::compileDocument(const std::string& doc) const
         CompileResult res;
         res.outcome = CompileOutcome::IGNORED_PROSE;
         res.warnings = std::move(warnings);
+        res.constraints = std::move(constraints);
         return res;
     }
 
@@ -743,10 +1498,14 @@ CompileResult KoreanIRCompiler::compileDocument(const std::string& doc) const
     res.ksjCode = finalKsj;
     res.warnings = std::move(warnings);
     res.lockEntry = std::move(lock);
+    res.sourceMap = std::move(sourceMap);
+    res.constraints = std::move(constraints);
     return res;
 }
 
-bool KoreanIRCompiler::looksLikeActionSentence(const std::string& text) const
+bool KoreanIRCompiler::looksLikeActionSentence(
+    const std::string& text,
+    const std::set<std::string>& registeredVerbs) const
 {
     const std::string clean = stripTrailingPunctuation(text);
     const auto tokens = InflectionNormalizer::splitEojeols(clean);
@@ -755,20 +1514,28 @@ bool KoreanIRCompiler::looksLikeActionSentence(const std::string& text) const
         return false;
     }
     const std::string& last = tokens.back();
-    return InflectionNormalizer::lookupInflection(last).has_value() ||
+    return InflectionNormalizer::lookupInflection(last, registeredVerbs).has_value() ||
            InflectionNormalizer::endsWith(last, "이다");
 }
 
-std::optional<CompileResult> KoreanIRCompiler::checkStructuralAmbiguities(const std::string& sentence) const
+std::optional<CompileResult> KoreanIRCompiler::checkStructuralAmbiguities(
+    const std::string& sentence,
+    const DomainSchema& activeSchema,
+    const DiscourseContext& discourse) const
 {
-    const std::string clean = InflectionNormalizer::stripTrailingDots(InflectionNormalizer::trim(sentence));
+    const std::string clean = stripTrailingPunctuation(InflectionNormalizer::trim(sentence));
+
+    auto makeAmbiguity = [&](std::string message) -> CompileResult {
+        CompileResult res = makeError(CompileOutcome::AMBIGUITY_ERROR, std::move(message));
+        res.disambiguation = Disambiguator::analyze(sentence, activeSchema, discourse);
+        return res;
+    };
 
     // Rule 1: Flat nested conditional + 아니면 (dangling else)
     const size_t condCount = countSubstring(clean, "이면") + countSubstring(clean, "다면");
     if (condCount >= 2 && clean.find("아니면") != std::string::npos)
     {
-        return makeError(
-            CompileOutcome::AMBIGUITY_ERROR,
+        return makeAmbiguity(
             "Dangling '아니면' ambiguity in flat nested conditional. "
             "Use indented numbered sub-lists to disambiguate block scope.");
     }
@@ -802,8 +1569,7 @@ std::optional<CompileResult> KoreanIRCompiler::checkStructuralAmbiguities(const 
             }
             if (InflectionNormalizer::startsWithHangul(words[i + 3]))
             {
-                return makeError(
-                    CompileOutcome::AMBIGUITY_ERROR,
+                return makeAmbiguity(
                     "Structural attachment ambiguity (adnominal clause + possessive '의'). "
                     "Split into two sentences or group explicitly.");
             }
@@ -827,8 +1593,7 @@ std::optional<CompileResult> KoreanIRCompiler::checkStructuralAmbiguities(const 
             if (InflectionNormalizer::endsWith(words[j], "지") &&
                 InflectionNormalizer::startsWith(words[j + 1], "않는다"))
             {
-                return makeError(
-                    CompileOutcome::AMBIGUITY_ERROR,
+                return makeAmbiguity(
                     "Negation scope ambiguity across '-고' clause ('A하고 B하지 않는다'). "
                     "Split into separate steps to clarify whether negation scopes over both clauses.");
             }
@@ -838,7 +1603,7 @@ std::optional<CompileResult> KoreanIRCompiler::checkStructuralAmbiguities(const 
     // Rule 4: Ambiguous schema attribute: <NP>의 <amb_attr>
     if (words.size() >= 2)
     {
-        for (const auto& [ambAttr, candidates] : schema_.ambiguousAttrs())
+        for (const auto& [ambAttr, candidates] : activeSchema.ambiguousAttrs())
         {
             for (size_t i = 0; i + 1 < words.size(); ++i)
             {
@@ -853,8 +1618,7 @@ std::optional<CompileResult> KoreanIRCompiler::checkStructuralAmbiguities(const 
                 }
                 if (matchesAmbiguousAttrToken(words[i + 1], ambAttr))
                 {
-                    return makeError(
-                        CompileOutcome::AMBIGUITY_ERROR,
+                    return makeAmbiguity(
                         "Ambiguous attribute '" + ambAttr + "' has multiple schema paths: " +
                         formatList(candidates) + ". Specify one explicitly.");
                 }
@@ -867,60 +1631,196 @@ std::optional<CompileResult> KoreanIRCompiler::checkStructuralAmbiguities(const 
 
 CompileResult KoreanIRCompiler::parseProcedureHeader(
     const std::string& header,
+    DomainSchema& activeSchema,
     DiscourseContext& discourse) const
 {
     const auto words = splitWhitespaceTokens(header);
-    if (words.size() != 3)
+    if (words.size() < 2)
     {
         return makeError(CompileOutcome::COMPILE_ERROR, "Unsupported procedure header: " + header);
     }
 
-    if (!InflectionNormalizer::endsWith(words[0], "의"))
+    auto extractVerbStem = [](const std::string& tok, std::string& outStem) -> bool {
+        if (InflectionNormalizer::endsWith(tok, "으려면:") &&
+            tok.size() > std::string_view("으려면:").size())
+        {
+            outStem = stripSuffix(tok, "으려면:");
+            return InflectionNormalizer::isAllHangul(outStem);
+        }
+        if (InflectionNormalizer::endsWith(tok, "려면:") &&
+            tok.size() > std::string_view("려면:").size())
+        {
+            outStem = stripSuffix(tok, "려면:");
+            return InflectionNormalizer::isAllHangul(outStem);
+        }
+        return false;
+    };
+
+    // Case A (Legacy 3-token possessive-object header): "<param>의 <obj>(을|를) <verbStem>(으)?려면:"
+    if (words.size() == 3 && InflectionNormalizer::endsWith(words[0], "의"))
     {
-        return makeError(CompileOutcome::COMPILE_ERROR, "Unsupported procedure header: " + header);
+        const std::string param = stripSuffix(words[0], "의");
+        std::string obj;
+        std::string verbStem;
+        if (InflectionNormalizer::isIdentifierToken(param) &&
+            stripAnySuffix(words[1], {"을", "를"}, obj) &&
+            InflectionNormalizer::isIdentifierToken(obj) &&
+            extractVerbStem(words[2], verbStem))
+        {
+            const std::string fnName = obj + "_" + verbStem + "기";
+            const std::string verbLemma = verbStem + "다";
+
+            bool alreadyExists = false;
+            for (const auto& existing : activeSchema.frames())
+            {
+                if (existing.verb == verbLemma && existing.objectHead == obj)
+                {
+                    alreadyExists = true;
+                    break;
+                }
+            }
+
+            if (!alreadyExists)
+            {
+                CompoundFrame frame;
+                frame.id = "user_" + fnName;
+                frame.verb = verbLemma;
+                frame.objectHead = obj;
+                frame.kind = "call";
+                frame.callTemplate = fnName + "({source})";
+                frame.requiredSlots = {"source", "object"};
+                frame.slots = {
+                    {"source", {"의"}},
+                    {"object", {"을", "를"}},
+                };
+                frame.privileged = false;
+                activeSchema.registerFrame(std::move(frame));
+            }
+
+            discourse.definedProcedures.insert(fnName);
+            discourse.definedIdentifiers.insert(param);
+            discourse.topic = param;
+
+            CompileResult res;
+            res.outcome = CompileOutcome::COMPILED;
+            res.ksjCode = "함수 " + fnName + "(" + param + ") {";
+            return res;
+        }
     }
-    const std::string param = stripSuffix(words[0], "의");
-    if (!InflectionNormalizer::isIdentifierToken(param))
+
+    // Case B (General multi-slot case-marked procedure header):
+    // "<arg1><p1> [<arg2><p2> ...] <verbStem>(으)?려면:"
+    std::string verbStem;
+    if (!extractVerbStem(words.back(), verbStem))
     {
         return makeError(CompileOutcome::COMPILE_ERROR, "Unsupported procedure header: " + header);
     }
 
-    std::string obj;
-    if (!stripAnySuffix(words[1], {"을", "를"}, obj) || !InflectionNormalizer::isIdentifierToken(obj))
+    std::vector<std::string> params;
+    std::vector<std::pair<std::string, std::vector<std::string>>> slots;
+    std::set<std::string> seenParams;
+    params.reserve(words.size() - 1);
+    slots.reserve(words.size() - 1);
+
+    for (size_t i = 0; i + 1 < words.size(); ++i)
     {
-        return makeError(CompileOutcome::COMPILE_ERROR, "Unsupported procedure header: " + header);
+        const SplitParticle sp = InflectionNormalizer::stripParticle(words[i]);
+        if (sp.particle.empty() || !InflectionNormalizer::isIdentifierToken(sp.base))
+        {
+            return makeError(CompileOutcome::COMPILE_ERROR, "Unsupported procedure header: " + header);
+        }
+        if (!seenParams.insert(sp.base).second)
+        {
+            return makeError(
+                CompileOutcome::COMPILE_ERROR,
+                "Duplicate parameter '" + sp.base + "' in procedure header: " + header);
+        }
+        params.push_back(sp.base);
+        slots.emplace_back(sp.base, expandParticleAllomorphs(sp.particle));
     }
 
-    if (!InflectionNormalizer::endsWith(words[2], "려면:"))
+    const std::string verbLemma = verbStem + "다";
+    const std::string fnName = verbStem + "기";
+
+    std::string paramList;
+    std::string callArgs;
+    for (size_t i = 0; i < params.size(); ++i)
     {
-        return makeError(CompileOutcome::COMPILE_ERROR, "Unsupported procedure header: " + header);
-    }
-    const std::string verbStem = stripSuffix(words[2], "려면:");
-    if (!InflectionNormalizer::isAllHangul(verbStem))
-    {
-        return makeError(CompileOutcome::COMPILE_ERROR, "Unsupported procedure header: " + header);
+        if (i > 0)
+        {
+            paramList += ", ";
+            callArgs += ", ";
+        }
+        paramList += params[i];
+        callArgs += "{" + params[i] + "}";
     }
 
-    const std::string fnName = obj + "_" + verbStem + "기";
-    discourse.topic = param;
+    CompoundFrame frame;
+    frame.id = "user_" + fnName;
+    frame.verb = verbLemma;
+    frame.objectHead = "*";
+    frame.kind = "call";
+    frame.callTemplate = fnName + "(" + callArgs + ")";
+    frame.requiredSlots = params;
+    frame.slots = std::move(slots);
+    frame.privileged = false;
+    activeSchema.registerFrame(std::move(frame));
+
+    discourse.definedProcedures.insert(fnName);
+    for (const auto& p : params)
+    {
+        discourse.definedIdentifiers.insert(p);
+    }
+    discourse.topic = params.front();
 
     CompileResult res;
     res.outcome = CompileOutcome::COMPILED;
-    res.ksjCode = "함수 " + fnName + "(" + param + ") {";
+    res.ksjCode = "함수 " + fnName + "(" + paramList + ") {";
     return res;
 }
 
 CompileResult KoreanIRCompiler::compileSentence(
     const std::string& text,
+    const DomainSchema& activeSchema,
     DiscourseContext& discourse,
-    const std::string& pad) const
+    const std::string& pad,
+    int mdLine) const
 {
-    if (auto amb = checkStructuralAmbiguities(text); amb.has_value())
+    auto finalizeSentError = [&](CompileResult res) -> CompileResult {
+        if (res.diagnostics.empty() && !res.errors.empty())
+        {
+            res.diagnostics.push_back(DiagnosticEntry{
+                mdLine,
+                1,
+                std::max(1, static_cast<int>(text.size())),
+                "error",
+                outcomeToString(res.outcome),
+                res.errors.front(),
+            });
+        }
+        else
+        {
+            for (auto& d : res.diagnostics)
+            {
+                d.mdLine = mdLine;
+            }
+        }
+        if (res.outcome == CompileOutcome::AMBIGUITY_ERROR && !res.disambiguation.has_value())
+        {
+            res.disambiguation = Disambiguator::analyze(text, activeSchema, discourse);
+        }
+        return res;
+    };
+
+    if (auto amb = checkStructuralAmbiguities(text, activeSchema, discourse); amb.has_value())
     {
-        return *amb;
+        return finalizeSentError(std::move(*amb));
     }
 
-    const std::string clean = InflectionNormalizer::stripTrailingDots(InflectionNormalizer::trim(text));
+    const std::string trimmedText = InflectionNormalizer::trim(text);
+    const bool isQuestion = !trimmedText.empty() && trimmedText.back() == '?';
+    const std::string clean = stripTrailingPunctuation(trimmedText);
+    const std::set<std::string> activeVerbs = activeSchema.registeredVerbs();
 
     // 1. Qualitative Layer 3 escape: "<clause> 판단한다"
     if (InflectionNormalizer::endsWith(clean, "판단한다"))
@@ -928,7 +1828,7 @@ CompileResult KoreanIRCompiler::compileSentence(
         const std::string promptBody = InflectionNormalizer::trim(stripSuffix(clean, "판단한다"));
         CompileResult res;
         res.outcome = CompileOutcome::QUALITATIVE_EFFECT;
-        res.ksjCode = pad + "_직전결과 = 판단한다(\"" + promptBody + "\")";
+        res.ksjCode = pad + "_직전결과 = 판단한다(\"" + escapeKsjString(promptBody) + "\")";
         return res;
     }
 
@@ -948,6 +1848,7 @@ CompileResult KoreanIRCompiler::compileSentence(
             qty.has_value())
         {
             discourse.topic = owner;
+            discourse.definedIdentifiers.insert(owner + "_" + item);
             CompileResult res;
             res.outcome = CompileOutcome::COMPILED;
             res.ksjCode = pad + owner + "_" + item + " = " + qty->number + "  # 단위: " + qty->unit;
@@ -962,20 +1863,21 @@ CompileResult KoreanIRCompiler::compileSentence(
         if (splitOnTokenSequence(clean, {"될", "때까지"}, condRaw, bodyRaw))
         {
             std::string condKsj;
-            if (auto condErr = parseConditionClause(condRaw, discourse, condKsj); condErr.has_value())
+            if (auto condErr = parseConditionClause(condRaw, activeSchema, discourse, condKsj);
+                condErr.has_value())
             {
-                return *condErr;
+                return finalizeSentError(*condErr);
             }
-            const std::string bodyClean =
-                InflectionNormalizer::stripTrailingDots(InflectionNormalizer::trim(bodyRaw));
-            CompileResult bodyRes = compileClauseChain(bodyClean, discourse, pad + "    ");
+            const std::string bodyClean = stripTrailingPunctuation(InflectionNormalizer::trim(bodyRaw));
+            CompileResult bodyRes = compileSentence(bodyClean, activeSchema, discourse, pad + "    ", mdLine);
             if (bodyRes.outcome != CompileOutcome::COMPILED)
             {
-                return bodyRes;
+                return finalizeSentError(std::move(bodyRes));
             }
             CompileResult res;
             res.outcome = CompileOutcome::COMPILED;
             res.ksjCode = pad + "동안 (!(" + condKsj + ")) {\n" + bodyRes.ksjCode + "\n" + pad + "}";
+            res.constraints = std::move(bodyRes.constraints);
             return res;
         }
     }
@@ -991,25 +1893,61 @@ CompileResult KoreanIRCompiler::compileSentence(
                 condRaw = stripSuffix(condRaw, "인");
             }
             std::string condKsj;
-            if (auto condErr = parseConditionClause(condRaw, discourse, condKsj); condErr.has_value())
+            if (auto condErr = parseConditionClause(condRaw, activeSchema, discourse, condKsj);
+                condErr.has_value())
             {
-                return *condErr;
+                return finalizeSentError(*condErr);
             }
-            const std::string bodyClean =
-                InflectionNormalizer::stripTrailingDots(InflectionNormalizer::trim(bodyRaw));
-            CompileResult bodyRes = compileClauseChain(bodyClean, discourse, pad + "    ");
+            const std::string bodyClean = stripTrailingPunctuation(InflectionNormalizer::trim(bodyRaw));
+            CompileResult bodyRes = compileSentence(bodyClean, activeSchema, discourse, pad + "    ", mdLine);
             if (bodyRes.outcome != CompileOutcome::COMPILED)
             {
-                return bodyRes;
+                return finalizeSentError(std::move(bodyRes));
             }
             CompileResult res;
             res.outcome = CompileOutcome::COMPILED;
             res.ksjCode = pad + "동안 (" + condKsj + ") {\n" + bodyRes.ksjCode + "\n" + pad + "}";
+            res.constraints = std::move(bodyRes.constraints);
             return res;
         }
     }
 
-    // 5. Range loop: "<var>(이|가) <start>부터 <end>까지 <body>"
+    // 5a. Simultaneous range loop: "<var>(을|를|이|가) <start>부터 <end>까지 <verb_면서> <body>"
+    if (spans.size() >= 5)
+    {
+        std::string var;
+        if (stripAnySuffix(words[0], {"을", "를", "이", "가"}, var) &&
+            InflectionNormalizer::isIdentifierToken(var) &&
+            InflectionNormalizer::endsWith(words[1], "부터") &&
+            words[1].size() > std::string_view("부터").size() &&
+            InflectionNormalizer::endsWith(words[2], "까지") &&
+            words[2].size() > std::string_view("까지").size())
+        {
+            const auto simInfl = InflectionNormalizer::lookupInflection(words[3], activeVerbs);
+            if (simInfl.has_value() && simInfl->link == ClauseLink::SIMULTANEOUS)
+            {
+                const std::string startExpr = stripSuffix(words[1], "부터");
+                const std::string endExpr = stripSuffix(words[2], "까지");
+                const std::string bodyClean = stripTrailingPunctuation(
+                    InflectionNormalizer::trim(std::string_view(clean).substr(spans[4].first)));
+                discourse.definedIdentifiers.insert(var);
+                CompileResult bodyRes =
+                    compileSentence(bodyClean, activeSchema, discourse, pad + "    ", mdLine);
+                if (bodyRes.outcome != CompileOutcome::COMPILED)
+                {
+                    return finalizeSentError(std::move(bodyRes));
+                }
+                CompileResult res;
+                res.outcome = CompileOutcome::COMPILED;
+                res.ksjCode = pad + var + "가 " + startExpr + "부터 " + endExpr + "까지 {\n" +
+                              bodyRes.ksjCode + "\n" + pad + "}";
+                res.constraints = std::move(bodyRes.constraints);
+                return res;
+            }
+        }
+    }
+
+    // 5b. Range loop: "<var>(이|가) <start>부터 <end>까지 <body>"
     if (spans.size() >= 4)
     {
         std::string var;
@@ -1022,17 +1960,19 @@ CompileResult KoreanIRCompiler::compileSentence(
         {
             const std::string startExpr = stripSuffix(words[1], "부터");
             const std::string endExpr = stripSuffix(words[2], "까지");
-            const std::string bodyClean = InflectionNormalizer::stripTrailingDots(
+            const std::string bodyClean = stripTrailingPunctuation(
                 InflectionNormalizer::trim(std::string_view(clean).substr(spans[3].first)));
-            CompileResult bodyRes = compileClauseChain(bodyClean, discourse, pad + "    ");
+            discourse.definedIdentifiers.insert(var);
+            CompileResult bodyRes = compileSentence(bodyClean, activeSchema, discourse, pad + "    ", mdLine);
             if (bodyRes.outcome != CompileOutcome::COMPILED)
             {
-                return bodyRes;
+                return finalizeSentError(std::move(bodyRes));
             }
             CompileResult res;
             res.outcome = CompileOutcome::COMPILED;
             res.ksjCode = pad + var + "가 " + startExpr + "부터 " + endExpr + "까지 {\n" +
                           bodyRes.ksjCode + "\n" + pad + "}";
+            res.constraints = std::move(bodyRes.constraints);
             return res;
         }
     }
@@ -1046,26 +1986,216 @@ CompileResult KoreanIRCompiler::compileSentence(
         if (InflectionNormalizer::isIdentifierToken(elem))
         {
             const std::string coll = elem + "들";
-            const std::string bodyClean = InflectionNormalizer::stripTrailingDots(
+            const std::string bodyClean = stripTrailingPunctuation(
                 InflectionNormalizer::trim(std::string_view(clean).substr(spans[1].first)));
             const auto prevLoop = discourse.loopEntity;
             discourse.loopEntity = elem;
-            CompileResult bodyRes = compileClauseChain(bodyClean, discourse, pad + "    ");
+            discourse.definedIdentifiers.insert(elem);
+            CompileResult bodyRes = compileSentence(bodyClean, activeSchema, discourse, pad + "    ", mdLine);
             discourse.loopEntity = prevLoop;
             if (bodyRes.outcome != CompileOutcome::COMPILED)
             {
-                return bodyRes;
+                return finalizeSentError(std::move(bodyRes));
             }
             const std::string ro = InflectionNormalizer::selectRoEuro(elem);
             CompileResult res;
             res.outcome = CompileOutcome::COMPILED;
             res.ksjCode = pad + coll + " 각각에 대해 " + elem + ro + " {\n" +
                           bodyRes.ksjCode + "\n" + pad + "}";
+            res.constraints = std::move(bodyRes.constraints);
             return res;
         }
     }
 
-    // 7. Inline conditional: split at FIRST token ending in (이라면|다면|이면|으면),?
+    // 7. Constraint / prohibition sentences ("~하지 않는다", "~해서는 안 된다", "~면 안 된다")
+    // (checkStructuralAmbiguities already ran at step 1 so multi-clause E02 still fails fast.)
+    {
+        std::string anDoendaStem;
+        const bool endsWithAnDoenda =
+            stripAnySuffix(clean, {"안 된다", "안된다"}, anDoendaStem);
+        const bool endsWithNegation =
+            InflectionNormalizer::endsWith(clean, "지 않는다") ||
+            InflectionNormalizer::endsWith(clean, "지 말라") ||
+            InflectionNormalizer::endsWith(clean, "지 마라");
+
+        if (endsWithNegation || endsWithAnDoenda)
+        {
+            const bool isDeleteProhibition = containsAny(clean, {"삭제"});
+            const bool isWriteProhibition = containsAny(clean, {"저장", "쓰지", "쓰면", "써서는", "수정"});
+            const bool isNetworkProhibition = containsAny(clean, {"네트워크", "HTTP", "외부"});
+            const bool hasActionProhibition =
+                isDeleteProhibition || isWriteProhibition || isNetworkProhibition;
+
+            if (!hasActionProhibition && endsWithAnDoenda)
+            {
+                const std::string normCond = normalizeInvariantToCondition(anDoendaStem);
+                std::string condKsj;
+                if (auto condErr = parseConditionClause(normCond, activeSchema, discourse, condKsj);
+                    !condErr.has_value())
+                {
+                    CompileResult res;
+                    res.outcome = CompileOutcome::COMPILED;
+                    res.ksjCode = pad + "만약 (" + condKsj + ") {\n" +
+                                  pad + "    던지다 \"제약 위반: " + escapeKsjString(clean) + "\"\n" +
+                                  pad + "}";
+                    res.constraints.push_back(
+                        WorkflowConstraint{"runtime_invariant", "", "", clean, mdLine});
+                    return res;
+                }
+            }
+
+            std::string kind = "deny_action";
+            std::string verb;
+            if (isDeleteProhibition)
+            {
+                kind = "deny_file_delete";
+                verb = "삭제하다";
+            }
+            else if (isWriteProhibition)
+            {
+                kind = "deny_file_write";
+                verb = "저장하다";
+            }
+            else if (isNetworkProhibition)
+            {
+                kind = "deny_network";
+                verb = "요청하다";
+            }
+
+            const std::string target = extractQuotedTarget(clean);
+            CompileResult res;
+            res.outcome = CompileOutcome::COMPILED;
+            res.ksjCode = pad + "# 제약: " + clean;
+            res.constraints.push_back(WorkflowConstraint{kind, target, verb, clean, mdLine});
+            return res;
+        }
+    }
+
+    // 8. Interrogative predicate & comparison queries ("...? / ...인가 / ...인가요 / ...이니 / ...입니까")
+    {
+        static const std::vector<std::string_view> kInterrogCopulas = {
+            "인가요", "입니까", "인가", "이니"
+        };
+        if (!words.empty())
+        {
+            std::string predOrCompStem;
+            const bool hasCopula = stripAnySuffix(words.back(), kInterrogCopulas, predOrCompStem);
+            if ((isQuestion || hasCopula) && hasCopula && !predOrCompStem.empty())
+            {
+                // 8a-0. 1-word shorthand predicate query: "<Pred>(인가|...)" using loopEntity or topic
+                if (words.size() == 1 && discourse.definedPredicates.count(predOrCompStem) > 0)
+                {
+                    const std::optional<std::string> subj = discourse.loopEntity.has_value()
+                        ? discourse.loopEntity
+                        : discourse.topic;
+                    if (subj.has_value())
+                    {
+                        discourse.lastResult = "_직전결과";
+                        CompileResult res;
+                        res.outcome = CompileOutcome::COMPILED;
+                        res.ksjCode = pad + "_직전결과 = " + predOrCompStem + "이다(" + *subj + ")";
+                        return res;
+                    }
+                }
+                // 8a. Defined predicate query: "<subj>(이|가|은|는) <Pred>(인가|...)"
+                if (words.size() == 2 && discourse.definedPredicates.count(predOrCompStem) > 0)
+                {
+                    std::string subj;
+                    if (stripAnySuffix(words[0], {"이", "가", "은", "는"}, subj) &&
+                        InflectionNormalizer::isIdentifierToken(subj))
+                    {
+                        discourse.lastResult = "_직전결과";
+                        CompileResult res;
+                        res.outcome = CompileOutcome::COMPILED;
+                        res.ksjCode = pad + "_직전결과 = " + predOrCompStem + "이다(" + subj + ")";
+                        return res;
+                    }
+                }
+                // 8b. Possessive defined predicate query: "<owner>의 <attr>(이|가|은|는) <Pred>(인가|...)"
+                if (words.size() == 3 &&
+                    InflectionNormalizer::endsWith(words[0], "의") &&
+                    discourse.definedPredicates.count(predOrCompStem) > 0)
+                {
+                    const std::string owner = stripSuffix(words[0], "의");
+                    std::string attr;
+                    if (InflectionNormalizer::isIdentifierToken(owner) &&
+                        stripAnySuffix(words[1], {"이", "가", "은", "는"}, attr) &&
+                        InflectionNormalizer::isIdentifierToken(attr))
+                    {
+                        const bool useDictSyntax =
+                            discourse.definedIdentifiers.count(owner) > 0 ||
+                            discourse.definedIdentifiers.count(owner + "[\"" + attr + "\"]") > 0;
+                        const std::string resolvedSubj = useDictSyntax
+                            ? (owner + "[\"" + attr + "\"]")
+                            : (owner + "_" + attr);
+                        discourse.lastResult = "_직전결과";
+                        CompileResult res;
+                        res.outcome = CompileOutcome::COMPILED;
+                        res.ksjCode = pad + "_직전결과 = " + predOrCompStem + "이다(" +
+                                      resolvedSubj + ")";
+                        return res;
+                    }
+                }
+                // 8c. Comparison query: "<subj>(이|가|은|는) <N>[<unit>] <comp>(인가|...)"
+                if (const auto op = InflectionNormalizer::comparisonOp(predOrCompStem); op.has_value())
+                {
+                    auto parseNum = [](const std::string& tok) -> std::optional<std::string> {
+                        if (isSignedNumberToken(tok))
+                        {
+                            return tok;
+                        }
+                        if (const auto qty = InflectionNormalizer::splitNumberUnit(tok); qty.has_value())
+                        {
+                            return qty->number;
+                        }
+                        return std::nullopt;
+                    };
+
+                    if (words.size() == 3)
+                    {
+                        std::string subj;
+                        const auto num = parseNum(words[1]);
+                        if (stripAnySuffix(words[0], {"이", "가", "은", "는"}, subj) &&
+                            InflectionNormalizer::isIdentifierToken(subj) &&
+                            num.has_value())
+                        {
+                            discourse.lastResult = "_직전결과";
+                            CompileResult res;
+                            res.outcome = CompileOutcome::COMPILED;
+                            res.ksjCode = pad + "_직전결과 = (" + subj + " " + *op + " " + *num + ")";
+                            return res;
+                        }
+                    }
+                    else if (words.size() == 4 && InflectionNormalizer::endsWith(words[0], "의"))
+                    {
+                        const std::string owner = stripSuffix(words[0], "의");
+                        std::string attr;
+                        const auto num = parseNum(words[2]);
+                        if (InflectionNormalizer::isIdentifierToken(owner) &&
+                            stripAnySuffix(words[1], {"이", "가", "은", "는"}, attr) &&
+                            InflectionNormalizer::isIdentifierToken(attr) &&
+                            num.has_value())
+                        {
+                            const bool useDictSyntax =
+                                discourse.definedIdentifiers.count(owner) > 0 ||
+                                discourse.definedIdentifiers.count(owner + "[\"" + attr + "\"]") > 0;
+                            const std::string resolvedSubj = useDictSyntax
+                                ? (owner + "[\"" + attr + "\"]")
+                                : (owner + "_" + attr);
+                            discourse.lastResult = "_직전결과";
+                            CompileResult res;
+                            res.outcome = CompileOutcome::COMPILED;
+                            res.ksjCode = pad + "_직전결과 = (" + resolvedSubj + " " +
+                                          *op + " " + *num + ")";
+                            return res;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 9. Inline conditional: split at FIRST token ending in (이라면|다면|이면|으면),?
     if (spans.size() >= 2)
     {
         static const std::vector<std::string_view> kCondEndings = {"이라면", "다면", "이면", "으면"};
@@ -1103,12 +2233,13 @@ CompileResult KoreanIRCompiler::compileSentence(
                     InflectionNormalizer::trim(std::string_view(clean).substr(spans[i + 1].first));
 
                 std::string condKsj;
-                if (auto condErr = parseConditionClause(condRaw, discourse, condKsj); condErr.has_value())
+                if (auto condErr = parseConditionClause(condRaw, activeSchema, discourse, condKsj);
+                    condErr.has_value())
                 {
-                    return *condErr;
+                    return finalizeSentError(*condErr);
                 }
 
-                const std::string consClean = InflectionNormalizer::stripTrailingDots(consRaw);
+                const std::string consClean = stripTrailingPunctuation(consRaw);
 
                 // Phase 2 P2-1: Declarative predicate shorthand definition:
                 // "<param>(이|가) <cond>이면 <PredName>이다" (single bare identifier ending in 이다)
@@ -1126,6 +2257,7 @@ CompileResult KoreanIRCompiler::compileSentence(
                         InflectionNormalizer::isIdentifierToken(paramName))
                     {
                         discourse.definedPredicates.insert(predStem);
+                        discourse.definedIdentifiers.insert(predStem + "이다");
                         CompileResult res;
                         res.outcome = CompileOutcome::COMPILED;
                         res.ksjCode = pad + predStem + "이다 = 함수(" + paramName + ") { 반환 " + condKsj + " }";
@@ -1166,7 +2298,8 @@ CompileResult KoreanIRCompiler::compileSentence(
                                 if (!rhsRaw.empty())
                                 {
                                     const std::string lhs = resolveLhsExpression(lhsRaw);
-                                    const std::string rhs = normalizeRhsValue(rhsRaw, schema_);
+                                    const std::string rhs = normalizeRhsValue(rhsRaw, activeSchema);
+                                    discourse.definedIdentifiers.insert(lhs);
                                     consRes.outcome = CompileOutcome::COMPILED;
                                     consRes.ksjCode = pad + "    " + lhs + " = " + rhs;
                                     handledCondAssign = true;
@@ -1179,22 +2312,23 @@ CompileResult KoreanIRCompiler::compileSentence(
 
                 if (!handledCondAssign)
                 {
-                    consRes = compileClauseChain(consClean, discourse, pad + "    ");
+                    consRes = compileClauseChain(consClean, activeSchema, discourse, pad + "    ");
                 }
                 if (consRes.outcome != CompileOutcome::COMPILED)
                 {
-                    return consRes;
+                    return finalizeSentError(std::move(consRes));
                 }
 
                 CompileResult res;
                 res.outcome = CompileOutcome::COMPILED;
+                res.constraints = std::move(consRes.constraints);
                 if (traceWorkflow_)
                 {
                     const std::string traceMsg = "조건 미충족: " + condRaw;
                     res.ksjCode = pad + "만약 (" + condKsj + ") {\n" +
                                   consRes.ksjCode + "\n" +
                                   pad + "} 아니면 {\n" +
-                                  pad + "    출력(\"경고\", \"" + traceMsg + "\")\n" +
+                                  pad + "    출력(\"경고\", \"" + escapeKsjString(traceMsg) + "\")\n" +
                                   pad + "}";
                 }
                 else
@@ -1208,7 +2342,7 @@ CompileResult KoreanIRCompiler::compileSentence(
         }
     }
 
-    // 8. Declarative assignment: "<lhs>(은|는) <rhs>이다"
+    // 10. Declarative assignment: "<lhs>(은|는) <rhs>이다"
     if (spans.size() >= 2 && InflectionNormalizer::endsWith(clean, "이다"))
     {
         for (size_t i = 0; i + 1 < spans.size(); ++i)
@@ -1239,7 +2373,7 @@ CompileResult KoreanIRCompiler::compileSentence(
                     if (!rhsRaw.empty())
                     {
                         const std::string lhs = resolveLhsExpression(lhsRaw);
-                        const std::string rhs = normalizeRhsValue(rhsRaw, schema_);
+                        const std::string rhs = normalizeRhsValue(rhsRaw, activeSchema);
                         const std::string_view ui = "의";
                         const size_t lastUi = lhsRaw.rfind(ui);
                         if (lastUi != std::string::npos)
@@ -1251,6 +2385,7 @@ CompileResult KoreanIRCompiler::compileSentence(
                         {
                             discourse.topic = lhsRaw;
                         }
+                        discourse.definedIdentifiers.insert(lhs);
                         CompileResult res;
                         res.outcome = CompileOutcome::COMPILED;
                         res.ksjCode = pad + lhs + " = " + rhs;
@@ -1261,21 +2396,28 @@ CompileResult KoreanIRCompiler::compileSentence(
         }
     }
 
-    // 9. Single- or multi-clause verbal chain
-    return compileClauseChain(clean, discourse, pad);
+    // 11. Single- or multi-clause verbal chain
+    CompileResult chainRes = compileClauseChain(clean, activeSchema, discourse, pad);
+    if (chainRes.outcome != CompileOutcome::COMPILED &&
+        chainRes.outcome != CompileOutcome::QUALITATIVE_EFFECT)
+    {
+        return finalizeSentError(std::move(chainRes));
+    }
+    return chainRes;
 }
 
 std::optional<CompileResult> KoreanIRCompiler::parseConditionClause(
     const std::string& condRaw,
+    const DomainSchema& activeSchema,
     DiscourseContext& discourse,
     std::string& outExpr) const
 {
-    (void)discourse;
     const std::string c = InflectionNormalizer::trim(condRaw);
     const auto words = splitWhitespaceTokens(c);
+    const std::set<std::string> activeVerbs = activeSchema.registeredVerbs();
 
-    auto parseAtomic = [this, &condRaw](const std::vector<std::string>& atomWords,
-                                        std::string& atomOut) -> std::optional<CompileResult> {
+    auto parseAtomic = [&](const std::vector<std::string>& atomWords,
+                           std::string& atomOut) -> std::optional<CompileResult> {
         // Case 1: Domain exam/threshold receive frame:
         // "<agent>(이|가|은|는) <domain>에서 <N><unit> <comp>(을|를)? (받는다면|받으면|받)"
         if (atomWords.size() == 5 &&
@@ -1303,14 +2445,14 @@ std::optional<CompileResult> KoreanIRCompiler::parseConditionClause(
                 domain = stripSuffix(atomWords[1], "에서");
                 if (InflectionNormalizer::isIdentifierToken(domain))
                 {
-                    const auto attr = schema_.resolveUnitAttr(qty->unit);
+                    const auto attr = activeSchema.resolveUnitAttr(qty->unit);
                     if (!attr.has_value())
                     {
                         return makeError(
                             CompileOutcome::COMPILE_ERROR,
                             "Unknown unit '" + qty->unit + "' in condition.");
                     }
-                    const auto path = schema_.resolveSchemaPath(agent, domain, *attr);
+                    const auto path = activeSchema.resolveSchemaPath(agent, domain, *attr);
                     if (!path.has_value())
                     {
                         return makeError(
@@ -1323,7 +2465,7 @@ std::optional<CompileResult> KoreanIRCompiler::parseConditionClause(
             }
         }
 
-        // Case 2: Simple comparison: "<subj>(이|가|은|는) <num>[<unit>] <comp>(이면|이|가|인)?"
+        // Case 2: Simple comparison: "<subj>(이|가|은|는) <num>[<unit>] <comp>(이면|라면|이|가|인)?"
         if (atomWords.size() == 3)
         {
             std::string subj;
@@ -1331,7 +2473,7 @@ std::optional<CompileResult> KoreanIRCompiler::parseConditionClause(
                 InflectionNormalizer::isIdentifierToken(subj))
             {
                 std::optional<std::string> num;
-                if (isNumberToken(atomWords[1]))
+                if (isSignedNumberToken(atomWords[1]))
                 {
                     num = atomWords[1];
                 }
@@ -1344,7 +2486,7 @@ std::optional<CompileResult> KoreanIRCompiler::parseConditionClause(
                 {
                     std::string compWord = atomWords[2];
                     std::string strippedComp;
-                    if (stripAnySuffix(atomWords[2], {"이면", "이", "가", "인"}, strippedComp))
+                    if (stripAnySuffix(atomWords[2], {"이면", "라면", "이", "가", "인"}, strippedComp))
                     {
                         compWord = strippedComp;
                     }
@@ -1357,16 +2499,169 @@ std::optional<CompileResult> KoreanIRCompiler::parseConditionClause(
             }
         }
 
-        // Case 3: Predicate verb condition (e.g., "목록이 비었으면", "목록이 비었")
+        // Case 2b: Possessive comparison: "<owner>의 <attr>(이|가|은|는) <num>[<unit>] <comp>(이면|라면|이|가|인)?"
+        if (atomWords.size() == 4 && InflectionNormalizer::endsWith(atomWords[0], "의"))
+        {
+            const std::string owner = stripSuffix(atomWords[0], "의");
+            std::string attr;
+            if (InflectionNormalizer::isIdentifierToken(owner) &&
+                stripAnySuffix(atomWords[1], {"이", "가", "은", "는"}, attr) &&
+                InflectionNormalizer::isIdentifierToken(attr))
+            {
+                std::optional<std::string> num;
+                if (isSignedNumberToken(atomWords[2]))
+                {
+                    num = atomWords[2];
+                }
+                else if (const auto qty = InflectionNormalizer::splitNumberUnit(atomWords[2]); qty.has_value())
+                {
+                    num = qty->number;
+                }
+                if (num.has_value())
+                {
+                    std::string compWord = atomWords[3];
+                    std::string strippedComp;
+                    if (stripAnySuffix(atomWords[3], {"이면", "라면", "이", "가", "인"}, strippedComp))
+                    {
+                        compWord = strippedComp;
+                    }
+                    if (const auto compOp = InflectionNormalizer::comparisonOp(compWord); compOp.has_value())
+                    {
+                        atomOut = owner + "[\"" + attr + "\"] " + *compOp + " " + *num;
+                        return std::nullopt;
+                    }
+                }
+            }
+        }
+
+        // Case 3: Predicate verb condition (e.g., "목록이 비었으면", "목록이 비었", or registered predicate verb)
         if (atomWords.size() >= 2)
         {
             const std::string& lastTok = atomWords.back();
-            const auto infl = InflectionNormalizer::lookupInflection(lastTok);
+            const auto infl = InflectionNormalizer::lookupInflection(lastTok, activeVerbs);
             if ((infl.has_value() && infl->lemma == "비다") || lastTok == "비었")
             {
                 const auto split = InflectionNormalizer::stripParticle(atomWords.front());
                 atomOut = "길이(" + split.base + ") == 0";
                 return std::nullopt;
+            }
+            if (infl.has_value() && !activeSchema.isPrivilegedVerb(infl->lemma))
+            {
+                std::vector<std::string> argToks(atomWords.begin(), atomWords.end() - 1);
+                DiscourseContext tmpDiscourse = discourse;
+                CompileResult verbRes = lowerSingleClause(
+                    argToks,
+                    infl->lemma,
+                    ClauseLink::FINAL,
+                    std::nullopt,
+                    activeSchema,
+                    tmpDiscourse,
+                    "");
+                if (verbRes.outcome == CompileOutcome::COMPILED &&
+                    verbRes.ksjCode.find('\n') == std::string::npos)
+                {
+                    std::string expr = verbRes.ksjCode;
+                    static constexpr std::string_view kResPrefix = "_직전결과 = ";
+                    if (InflectionNormalizer::startsWith(expr, kResPrefix))
+                    {
+                        expr = expr.substr(kResPrefix.size());
+                    }
+                    atomOut = std::move(expr);
+                    return std::nullopt;
+                }
+            }
+        }
+
+        // Case 4: Defined predicate shorthand reuse ("합격이면", "점수가 합격이면", "철수의 점수가 합격이면")
+        {
+            auto stripPredEnding = [](const std::string& tok) -> std::string {
+                std::string stem;
+                if (stripAnySuffix(tok, {"이면", "라면", "이", "가", "인"}, stem) && !stem.empty())
+                {
+                    return stem;
+                }
+                return tok;
+            };
+
+            if (atomWords.size() == 1)
+            {
+                const std::string predCand = stripPredEnding(atomWords[0]);
+                if (discourse.definedPredicates.count(predCand) > 0)
+                {
+                    const std::optional<std::string> subj = discourse.loopEntity.has_value()
+                        ? discourse.loopEntity
+                        : discourse.topic;
+                    if (subj.has_value())
+                    {
+                        atomOut = predCand + "이다(" + *subj + ")";
+                        return std::nullopt;
+                    }
+                }
+            }
+            else if (atomWords.size() == 2)
+            {
+                const std::string predCand = stripPredEnding(atomWords[1]);
+                std::string subj;
+                if (discourse.definedPredicates.count(predCand) > 0 &&
+                    stripAnySuffix(atomWords[0], {"이", "가", "은", "는"}, subj) &&
+                    InflectionNormalizer::isIdentifierToken(subj))
+                {
+                    atomOut = predCand + "이다(" + subj + ")";
+                    return std::nullopt;
+                }
+            }
+            else if (atomWords.size() == 3 && InflectionNormalizer::endsWith(atomWords[0], "의"))
+            {
+                const std::string owner = stripSuffix(atomWords[0], "의");
+                std::string attr;
+                const std::string predCand = stripPredEnding(atomWords[2]);
+                if (discourse.definedPredicates.count(predCand) > 0 &&
+                    InflectionNormalizer::isIdentifierToken(owner) &&
+                    stripAnySuffix(atomWords[1], {"이", "가", "은", "는"}, attr) &&
+                    InflectionNormalizer::isIdentifierToken(attr))
+                {
+                    atomOut = predCand + "이다(" + owner + "[\"" + attr + "\"])";
+                    return std::nullopt;
+                }
+            }
+        }
+
+        // Case 5: Equality check ("<subj>(이|가|은|는) <val>(이면|라면|이|가|인)?", e.g., "나누는수가 0이면")
+        if (atomWords.size() == 2)
+        {
+            std::string subj;
+            if (stripAnySuffix(atomWords[0], {"이", "가", "은", "는"}, subj) &&
+                InflectionNormalizer::isIdentifierToken(subj))
+            {
+                std::string valTok = atomWords[1];
+                std::string strippedVal;
+                if (stripAnySuffix(atomWords[1], {"이면", "라면", "이", "가", "인"}, strippedVal) &&
+                    !strippedVal.empty())
+                {
+                    valTok = strippedVal;
+                }
+
+                std::optional<std::string> rhsExpr;
+                if (isSignedNumberToken(valTok) || valTok == "참" || valTok == "거짓")
+                {
+                    rhsExpr = valTok;
+                }
+                else if (const auto qty = InflectionNormalizer::splitNumberUnit(valTok); qty.has_value())
+                {
+                    rhsExpr = qty->number;
+                }
+                else if (valTok.size() >= 2 &&
+                         ((valTok.front() == '"' && valTok.back() == '"') ||
+                          (valTok.front() == '\'' && valTok.back() == '\'')))
+                {
+                    rhsExpr = valTok;
+                }
+
+                if (rhsExpr.has_value())
+                {
+                    atomOut = subj + " == " + *rhsExpr;
+                    return std::nullopt;
+                }
             }
         }
 
@@ -1404,10 +2699,22 @@ std::optional<CompileResult> KoreanIRCompiler::parseConditionClause(
                 continue;
             }
             if (stripAnySuffix(w, {"고"}, stem) &&
-                (InflectionNormalizer::comparisonOp(stem).has_value() || stem == "비었" || stem == "받"))
+                (InflectionNormalizer::comparisonOp(stem).has_value() ||
+                 stem == "비었" ||
+                 stem == "받" ||
+                 discourse.definedPredicates.count(stem) > 0))
             {
                 hasAnd = true;
                 current.push_back(stem);
+                subClauses.push_back(std::move(current));
+                current.clear();
+                continue;
+            }
+            if (const auto goInfl = InflectionNormalizer::lookupInflection(w, activeVerbs);
+                goInfl.has_value() && goInfl->link == ClauseLink::SEQ_GO)
+            {
+                hasAnd = true;
+                current.push_back(w);
                 subClauses.push_back(std::move(current));
                 current.clear();
                 continue;
@@ -1454,10 +2761,12 @@ std::optional<CompileResult> KoreanIRCompiler::parseConditionClause(
 
 CompileResult KoreanIRCompiler::compileClauseChain(
     const std::string& clean,
+    const DomainSchema& activeSchema,
     DiscourseContext& discourse,
     const std::string& pad) const
 {
     const auto tokens = InflectionNormalizer::splitEojeols(clean);
+    const std::set<std::string> activeVerbs = activeSchema.registeredVerbs();
 
     struct ParsedClause
     {
@@ -1471,7 +2780,7 @@ CompileResult KoreanIRCompiler::compileClauseChain(
 
     for (const auto& tok : tokens)
     {
-        if (const auto infl = InflectionNormalizer::lookupInflection(tok); infl.has_value())
+        if (const auto infl = InflectionNormalizer::lookupInflection(tok, activeVerbs); infl.has_value())
         {
             clauses.push_back({std::move(buf), infl->lemma, infl->link});
             buf.clear();
@@ -1485,8 +2794,29 @@ CompileResult KoreanIRCompiler::compileClauseChain(
     if (!buf.empty())
     {
         const std::string& unknown = buf.back();
-        const auto candidates = InflectionNormalizer::jamoDistance1Candidates(
-            unknown, InflectionNormalizer::knownInflections());
+        std::vector<std::string> clauseParticles;
+        for (size_t i = 0; i + 1 < buf.size(); ++i)
+        {
+            const SplitParticle sp = InflectionNormalizer::stripParticle(buf[i]);
+            if (!sp.particle.empty())
+            {
+                clauseParticles.push_back(sp.particle);
+            }
+        }
+
+        std::vector<std::string> candidates;
+        const TypoResolution typoRes =
+            TypoCorrector::resolveVerb(unknown, activeSchema, clauseParticles);
+        if (!typoRes.candidates.empty())
+        {
+            candidates = typoRes.candidates;
+        }
+        else
+        {
+            candidates = InflectionNormalizer::jamoDistance1Candidates(
+                unknown, InflectionNormalizer::knownInflections(activeVerbs));
+        }
+
         const std::string hint = candidates.empty()
             ? ""
             : (" Did you mean: " + formatList(candidates) + "?");
@@ -1511,6 +2841,7 @@ CompileResult KoreanIRCompiler::compileClauseChain(
             clause.lemma,
             clause.link,
             prevLink,
+            activeSchema,
             discourse,
             pad);
         if (res.outcome != CompileOutcome::COMPILED)
@@ -1532,6 +2863,7 @@ CompileResult KoreanIRCompiler::lowerSingleClause(
     const std::string& lemma,
     ClauseLink link,
     std::optional<ClauseLink> prevLink,
+    const DomainSchema& activeSchema,
     DiscourseContext& discourse,
     const std::string& pad) const
 {
@@ -1834,7 +3166,7 @@ CompileResult KoreanIRCompiler::lowerSingleClause(
         // Implicit loop-entity attribute resolution: "학생마다 이름을" -> 학생["이름"]
         if (discourse.loopEntity.has_value())
         {
-            if (const EntityDef* ent = schema_.findEntity(*discourse.loopEntity); ent != nullptr)
+            if (const EntityDef* ent = activeSchema.findEntity(*discourse.loopEntity); ent != nullptr)
             {
                 if (std::find(ent->attrs.begin(), ent->attrs.end(), sp.base) != ent->attrs.end())
                 {
@@ -1864,7 +3196,7 @@ CompileResult KoreanIRCompiler::lowerSingleClause(
         }
     }
 
-    const CompoundFrame* frame = schema_.findMatchingFrame(lemma, objHeads, caseParticles);
+    const CompoundFrame* frame = activeSchema.findMatchingFrame(lemma, objHeads, caseParticles);
     if (frame == nullptr)
     {
         return makeError(
@@ -1931,7 +3263,7 @@ CompileResult KoreanIRCompiler::lowerSingleClause(
         }
 
         std::optional<std::string> topicType;
-        if (const EntityDef* ent = schema_.findEntity(topicExpr); ent != nullptr && !ent->type.empty())
+        if (const EntityDef* ent = activeSchema.findEntity(topicExpr); ent != nullptr && !ent->type.empty())
         {
             topicType = ent->type;
         }
@@ -2000,6 +3332,10 @@ CompileResult KoreanIRCompiler::lowerSingleClause(
             else if (prevLink.has_value() && *prevLink == ClauseLink::SEQ_GO && discourse.lastPatient.has_value())
             {
                 bound[reqSlot] = *discourse.lastPatient;
+            }
+            else if (discourse.loopEntity.has_value())
+            {
+                bound[reqSlot] = *discourse.loopEntity;
             }
             else if (discourse.topic.has_value())
             {
@@ -2111,15 +3447,27 @@ CompileResult KoreanIRCompiler::lowerSingleClause(
             "Missing argument '" + missingKey + "' for frame '" + frame->id + "'.");
     }
 
+    const bool isBuiltinOrUserValueFrame =
+        (InflectionNormalizer::startsWith(frame->id, "builtin_") ||
+         InflectionNormalizer::startsWith(frame->id, "stdlib_") ||
+         InflectionNormalizer::startsWith(frame->id, "user_")) &&
+        !frame->privileged &&
+        !InflectionNormalizer::startsWith(frame->callTemplate, "출력(") &&
+        !InflectionNormalizer::startsWith(frame->callTemplate, "오류_출력(") &&
+        !InflectionNormalizer::startsWith(frame->callTemplate, "assert") &&
+        !InflectionNormalizer::startsWith(frame->callTemplate, "중단");
+
     const bool producesValue =
         (link == ClauseLink::PIPE_ASEO) ||
+        (link == ClauseLink::INTERROGATIVE) ||
         (frame->id == "compute_average") ||
         (frame->id == "compute_sum") ||
         (frame->id == "divide_values") ||
         (frame->id == "read_from_file") ||
         (frame->id == "verify_target") ||
         (frame->id == "receive_from_service") ||
-        (frame->id == "apply_transform");
+        (frame->id == "apply_transform") ||
+        isBuiltinOrUserValueFrame;
 
     CompileResult res;
     res.outcome = CompileOutcome::COMPILED;

@@ -1,8 +1,8 @@
 /**
  * @file DiscourseContext.cpp
- * @brief Implementation of Centering-Theory discourse context reset behavior.
+ * @brief Implementation of DiscourseContext state reset.
  * @author KingSejong Team
- * @date 2026-12-02
+ * @date 2026-12-07
  */
 
 #include "korean_ir/DiscourseContext.h"
@@ -17,6 +17,8 @@ void DiscourseContext::reset()
     lastPatient.reset();
     loopEntity.reset();
     definedPredicates.clear();
+    definedProcedures.clear();
+    definedIdentifiers.clear();
 }
 
 } // namespace korean_ir

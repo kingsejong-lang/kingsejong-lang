@@ -13,6 +13,9 @@
 #include "linter/Linter.h"
 #include "module/ModuleLoader.h"
 #include "lexer/JosaRecognizer.h"
+#include "korean_ir/DomainSchema.h"
+#include "korean_ir/KoreanIRCompiler.h"
+#include <algorithm>
 #include <filesystem>
 
 namespace kingsejong {
@@ -68,6 +71,29 @@ DiagnosticsProvider::DiagnosticSeverity toDiagnosticSeverity(linter::IssueSeveri
     return DiagnosticsProvider::DiagnosticSeverity::Warning;
 }
 
+bool isMarkdownUri(const std::string& uri)
+{
+    if (uri.size() < 3) {
+        return false;
+    }
+    return uri.compare(uri.size() - 3, 3, ".md") == 0 ||
+           uri.compare(uri.size() - 3, 3, ".MD") == 0;
+}
+
+DiagnosticsProvider::DiagnosticSeverity toWorkflowSeverity(const std::string& severity)
+{
+    if (severity == "warning") {
+        return DiagnosticsProvider::DiagnosticSeverity::Warning;
+    }
+    if (severity == "info") {
+        return DiagnosticsProvider::DiagnosticSeverity::Information;
+    }
+    if (severity == "hint") {
+        return DiagnosticsProvider::DiagnosticSeverity::Hint;
+    }
+    return DiagnosticsProvider::DiagnosticSeverity::Error;
+}
+
 } // namespace
 
 std::vector<DiagnosticsProvider::Diagnostic> DiagnosticsProvider::checkSyntaxErrors(
@@ -75,6 +101,87 @@ std::vector<DiagnosticsProvider::Diagnostic> DiagnosticsProvider::checkSyntaxErr
     const std::string& uri)
 {
     std::vector<Diagnostic> diagnostics;
+
+    if (isMarkdownUri(uri)) {
+        try {
+            korean_ir::KoreanIRCompiler compiler(korean_ir::DomainSchema::loadMinimalEmbedded());
+            const korean_ir::CompileResult res = compiler.compileDocument(content);
+
+            for (const auto& d : res.diagnostics) {
+                const int line = std::max(0, d.mdLine - 1);
+                const std::string text = lineText(content, line);
+                const int startChar = byteColumnToUtf16(text, d.mdColStart);
+                const int endChar = std::max(startChar + 1, byteColumnToUtf16(text, d.mdColEnd));
+                diagnostics.emplace_back(
+                    line, startChar, line, endChar,
+                    toWorkflowSeverity(d.severity),
+                    d.message,
+                    "kingsejong-workflow",
+                    d.code
+                );
+            }
+
+            if (res.diagnostics.empty() &&
+                (res.outcome == korean_ir::CompileOutcome::AMBIGUITY_ERROR ||
+                 res.outcome == korean_ir::CompileOutcome::UNKNOWN_VERB_ERROR ||
+                 res.outcome == korean_ir::CompileOutcome::COMPILE_ERROR) &&
+                !res.errors.empty()) {
+                diagnostics.emplace_back(
+                    0, 0, 0, 1,
+                    DiagnosticSeverity::Error,
+                    res.errors.front(),
+                    "kingsejong-workflow",
+                    korean_ir::outcomeToString(res.outcome)
+                );
+            }
+
+            if (res.outcome == korean_ir::CompileOutcome::COMPILED && !res.ksjCode.empty()) {
+                lexer::Lexer lexer(res.ksjCode);
+                parser::Parser parser(lexer);
+                try {
+                    (void)parser.parseProgram();
+                } catch (const std::exception& e) {
+                    diagnostics.emplace_back(
+                        0, 0, 0, 1,
+                        DiagnosticSeverity::Error,
+                        std::string("Parse error: ") + e.what(),
+                        "kingsejong-workflow"
+                    );
+                }
+
+                for (const auto& err : parser.errorDetails()) {
+                    int mdLine = err.location.line;
+                    int startChar = 0;
+                    int endChar = 1;
+                    if (const auto mapped = res.sourceMap.lookup(err.location.line); mapped.has_value()) {
+                        mdLine = mapped->mdLine;
+                        const std::string text = lineText(content, std::max(0, mdLine - 1));
+                        startChar = byteColumnToUtf16(text, mapped->mdColStart);
+                        endChar = std::max(startChar + 1, byteColumnToUtf16(text, mapped->mdColEnd));
+                    } else {
+                        const int fallbackLine = mdLine > 0 ? mdLine - 1 : 0;
+                        startChar = byteColumnToUtf16(lineText(content, fallbackLine), err.location.column);
+                        endChar = startChar + 1;
+                    }
+                    const int lineIdx = std::max(0, mdLine - 1);
+                    diagnostics.emplace_back(
+                        lineIdx, startChar, lineIdx, endChar,
+                        DiagnosticSeverity::Error,
+                        err.message,
+                        "kingsejong-workflow"
+                    );
+                }
+            }
+        } catch (const std::exception& e) {
+            diagnostics.emplace_back(
+                0, 0, 0, 1,
+                DiagnosticSeverity::Error,
+                std::string("Workflow compile error: ") + e.what(),
+                "kingsejong-workflow"
+            );
+        }
+        return diagnostics;
+    }
 
     try {
         // Lexer로 파싱 시도

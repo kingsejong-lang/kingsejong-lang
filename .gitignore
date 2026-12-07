@@ -63,6 +63,7 @@ node_modules/
 web/dist/
 web/public/kingsejong.js
 web/public/kingsejong.wasm
+web/public/schema.json
 
 # WASM build artifacts
 *.wasm

@@ -110,14 +110,26 @@ createKingSejong().then(module => {
 
     // 버전 확인
     console.log(interpreter.version());
-    // => "KingSejong v0.8.0 (WebAssembly)" (CMakeLists.txt 의 버전)
+    // => "KingSejong v0.9.0 (WebAssembly)" (CMakeLists.txt 의 버전)
 
-    // 코드 실행
+    // 코드 실행 (AST 평가기 / 바이트코드 VM)
     const result = interpreter.evaluate(`
         변수 x = 10 + 20
         x를 출력한다
     `);
     console.log(result);  // => "30"
+
+    const vmResult = interpreter.evaluateVm(`
+        변수 x = 10 + 20
+        x를 출력한다
+    `);
+    console.log(vmResult);  // => "30"
+
+    // 한국어 절차문 워크플로우 (.md) 컴파일 · 실행 · 오타 교정
+    const schemaJson = await fetch("./schema.json").then(r => r.text());
+    const compiled = JSON.parse(interpreter.compileWorkflow(markdown, schemaJson));
+    const wfResult = interpreter.evaluateWorkflowVm(markdown, schemaJson);
+    const fixed = JSON.parse(interpreter.fixWorkflow(markdown, schemaJson));
 
     // 환경 초기화
     interpreter.reset();
@@ -128,11 +140,24 @@ createKingSejong().then(module => {
 
 ### `KingSejongInterpreter` 클래스
 
+브라우저 환경에서는 생성 시 자동으로 `SANDBOX` 보안 정책(네트워크 요청 차단 및 파일시스템 접근 제한)이 적용됩니다. 워크플로우 메서드(`compileWorkflow`, `evaluateWorkflow`, `evaluateWorkflowVm`, `fixWorkflow`)는 `schemaJson` 인자로 공식 424개 격틀 사전(`./schema.json`) 문자열을 받으며, 빈 문자열(`""`)을 넘기면 내장 최소 스키마로 폴백합니다.
+
+| 메서드 | 설명 |
+|---|---|
+| `evaluate(code)` | AST 평가기로 KingSejong 코드 실행 |
+| `evaluateVm(code)` | 바이트코드 VM으로 KingSejong 코드 실행 |
+| `compileWorkflow(markdown, schemaJson)` | `.md` 워크플로우를 `.ksj`로 컴파일해 진단/제약/중의성 JSON 반환 |
+| `evaluateWorkflow(markdown, schemaJson)` | `.md` 워크플로우를 컴파일 후 AST 평가기로 실행 |
+| `evaluateWorkflowVm(markdown, schemaJson)` | `.md` 워크플로우를 컴파일 후 바이트코드 VM으로 실행 |
+| `fixWorkflow(markdown, schemaJson)` | `TypoCorrector`로 `.md` 워크플로우 오타 교정 결과 JSON 반환 |
+| `reset()` | 전역 실행 환경 초기화 |
+| `version()` | 인터프리터 버전 문자열 반환 |
+
 #### `constructor()`
-인터프리터를 생성하고 환경을 초기화합니다.
+인터프리터를 생성하고 `SANDBOX` 보안 정책과 전역 환경을 초기화합니다.
 
 #### `evaluate(code: string): string`
-KingSejong 코드를 평가하고 결과를 반환합니다.
+KingSejong 코드를 AST 평가기로 평가하고 결과를 반환합니다.
 
 - **매개변수**:
   - `code`: 실행할 KingSejong 소스 코드
@@ -140,11 +165,28 @@ KingSejong 코드를 평가하고 결과를 반환합니다.
   - 에러 발생 시: `"ERROR: "` 접두사와 함께 에러 메시지 반환
   - 반환값 없음: 빈 문자열 `""`
 
+#### `evaluateVm(code: string): string`
+KingSejong 코드를 바이트코드로 컴파일한 뒤 바이트코드 VM으로 실행합니다. 반환 형식은 `evaluate`와 같습니다.
+
+#### `compileWorkflow(markdown: string, schemaJson: string): string`
+한국어 마크다운 워크플로우(`.md`)를 KingSejong 코드(`.ksj`)로 컴파일하여 JSON 문자열을 반환합니다.
+
+- **반환 JSON 필드**: `outcome`, `ksj_code`, `errors`, `warnings`, `source_map`, `diagnostics`, `constraints`, `disambiguation`
+
+#### `evaluateWorkflow(markdown: string, schemaJson: string): string`
+한국어 마크다운 워크플로우(`.md`)를 컴파일하고 AST 평가기로 결정적 모드 실행을 수행합니다. Layer 3 비결정적 판단(`판단한다`)은 브라우저 결정적 모드에서 거부됩니다.
+
+#### `evaluateWorkflowVm(markdown: string, schemaJson: string): string`
+한국어 마크다운 워크플로우(`.md`)를 컴파일하고 바이트코드 VM으로 결정적 모드 실행을 수행합니다.
+
+#### `fixWorkflow(markdown: string, schemaJson: string): string`
+한국어 마크다운 워크플로우(`.md`)에 대해 `TypoCorrector` 기반 안전 오타 교정을 수행하고 결과 JSON 문자열을 반환합니다.
+
 #### `reset(): void`
 인터프리터 환경을 초기화합니다. 모든 변수가 삭제되고 내장 함수만 남습니다.
 
 #### `version(): string`
-KingSejong 버전 정보를 반환합니다.
+KingSejong 버전 정보를 반환합니다. (`"KingSejong v0.9.0 (WebAssembly)"`)
 
 ## 🔧 빌드 설정
 
@@ -202,10 +244,10 @@ npx http-server -p 8000
 ## 📝 다음 단계
 
 1. ✅ WebAssembly 빌드 설정 완료
-2. 🔄 웹 플레이그라운드 인터페이스 개발
-3. 🔄 Monaco Editor 통합
-4. 🔄 예제 갤러리 구현
-5. 🔄 GitHub Pages 배포
+2. ✅ 웹 플레이그라운드 듀얼 모드(`.ksj` / `.md` 워크플로우, AST/VM) 개발 완료
+3. ✅ Monaco Editor 커스텀 구문 강조 및 주석 토글 통합 완료
+4. ✅ 예제 갤러리 및 공식 424개 격틀 사전(`./schema.json`) 탑재 완료
+5. ✅ GitHub Pages 배포 (`https://kingsejong-lang.github.io/kingsejong-lang/`)
 
 ---
 

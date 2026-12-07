@@ -144,6 +144,9 @@ if [ -f "$WASM_OUTPUT/kingsejong.js" ] && [ -f "$WASM_OUTPUT/kingsejong.wasm" ];
         echo -e "${YELLOW}웹 디렉토리로 복사 중...${NC}"
         cp "$WASM_OUTPUT/kingsejong.js" "$WEB_DIR/"
         cp "$WASM_OUTPUT/kingsejong.wasm" "$WEB_DIR/"
+        if [ -f "$PROJECT_ROOT/stdlib/korean_ir/schema.json" ]; then
+            cp "$PROJECT_ROOT/stdlib/korean_ir/schema.json" "$WEB_DIR/schema.json"
+        fi
         echo -e "${GREEN}✓ $WEB_DIR 로 복사 완료${NC}"
     fi
 

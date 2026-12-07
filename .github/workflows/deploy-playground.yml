@@ -11,6 +11,7 @@ on:
       - 'site/**'
       - 'src/**'
       - 'include/**'
+      - 'stdlib/korean_ir/**'
       - 'wasm/**'
       - 'CMakeLists.txt'
       - '.github/workflows/deploy-playground.yml'
@@ -84,6 +85,9 @@ jobs:
         with:
           name: wasm-files
           path: web/public
+
+      - name: Copy Korean IR domain schema
+        run: cp stdlib/korean_ir/schema.json web/public/schema.json
 
       - name: Install dependencies
         working-directory: ./web

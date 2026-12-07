@@ -225,6 +225,47 @@ jobs:
         name: kingsejong-vscode
         path: vscode-extension/*.vsix
 
+  wasm-playground:
+    name: WASM & Web Playground
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        check-latest: true
+
+    - name: Install Emscripten
+      run: |
+        git clone https://github.com/emscripten-core/emsdk.git
+        cd emsdk
+        ./emsdk install latest
+        ./emsdk activate latest
+
+    - name: Build WASM
+      run: |
+        source emsdk/emsdk_env.sh
+        mkdir build-wasm
+        cd build-wasm
+        emcmake cmake .. -DCMAKE_BUILD_TYPE=Release -DEMSCRIPTEN=ON
+        emmake make kingsejong_wasm -j$(nproc)
+        cp wasm/kingsejong.js wasm/kingsejong.wasm ../web/public/
+        cp ../stdlib/korean_ir/schema.json ../web/public/schema.json
+
+    - name: Run WASM E2E smoke tests
+      run: node scripts/test-wasm.mjs
+
+    - name: Build Web Playground
+      working-directory: web
+      run: |
+        npm ci --no-audit --no-fund
+        npm run build
+
   sanitizers:
     name: Sanitizers (ASan + UBSan)
     runs-on: ubuntu-latest

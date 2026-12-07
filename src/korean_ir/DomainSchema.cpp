@@ -8,11 +8,14 @@
 #include "korean_ir/DomainSchema.h"
 
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <map>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -64,6 +67,33 @@ std::string parseOptionalString(
         throw std::runtime_error(context + " field '" + key + "' must be a string");
     }
     return obj.at(key).template get<std::string>();
+}
+
+template <typename JsonType>
+bool parseOptionalBool(
+    const JsonType& obj,
+    const char* key,
+    bool defaultValue,
+    const std::string& context)
+{
+    if (!obj.contains(key) || obj.at(key).is_null())
+    {
+        return defaultValue;
+    }
+    if (!obj.at(key).is_boolean())
+    {
+        throw std::runtime_error(context + " field '" + key + "' must be a boolean");
+    }
+    return obj.at(key).template get<bool>();
+}
+
+bool isCorePrivilegedVerb(const std::string& verb)
+{
+    static constexpr std::array<std::string_view, 6> kCorePrivilegedVerbs = {
+        "삭제하다", "저장하다", "중단하다", "종료하다", "삭제", "쓰기"
+    };
+    return std::find(kCorePrivilegedVerbs.begin(), kCorePrivilegedVerbs.end(), verb) !=
+           kCorePrivilegedVerbs.end();
 }
 
 template <typename JsonType>
@@ -159,6 +189,7 @@ void parseSchemaObject(
             frame.objectHead = parseOptionalString(frameVal, "object_head", "*", ctx);
             frame.kind = parseOptionalString(frameVal, "kind", "call", ctx);
             frame.callTemplate = parseOptionalString(frameVal, "call", "", ctx);
+            frame.privileged = parseOptionalBool(frameVal, "privileged", false, ctx);
 
             if (frameVal.contains("steps") && !frameVal.at("steps").is_null())
             {
@@ -241,6 +272,160 @@ DomainSchema DomainSchema::loadFromJson(const nlohmann::json& j)
     DomainSchema schema;
     parseSchemaObject(j, schema.entities_, schema.unitToAttr_, schema.ambiguousAttrs_, schema.frames_);
     return schema;
+}
+
+DomainSchema DomainSchema::loadMinimalEmbedded()
+{
+    DomainSchema schema;
+
+    schema.entities_ = {
+        {"철수", {"Person", "", {"사과", "국어시험", "수학시험", "점수", "이름"}}},
+        {"영희", {"Person", "", {"사과", "국어시험", "점수", "이름"}}},
+        {"학생", {"Person", "", {"이름", "점수", "국어시험", "학년"}}},
+        {"국어시험", {"Exam", "", {"점수", "등급"}}},
+        {"수학시험", {"Exam", "", {"점수", "등급"}}},
+        {"시험", {"Exam", "", {"점수", "등급"}}},
+        {"파일", {"File", "", {"경로", "크기", "내용", "줄"}}},
+        {"로그파일", {"File", "", {"경로", "크기", "내용", "줄"}}},
+        {"서버", {"Service", "", {"상태", "응답시간", "포트"}}},
+        {"보고서", {"Document", "", {"제목", "내용", "작성자"}}},
+        {"주문", {"Order", "", {"금액", "상태", "고객"}}},
+        {"목록", {"Collection", "", {"길이", "합", "평균"}}},
+        {"점수들", {"Collection", "", {"길이", "합", "평균"}}},
+        {"학생들", {"Collection", "학생", {"길이"}}},
+        {"모든_학생", {"Collection", "학생", {"길이"}}},
+    };
+
+    schema.unitToAttr_ = {
+        {"점", "점수"},
+        {"개", "개수"},
+        {"초", "응답시간"},
+        {"원", "금액"},
+        {"명", "인원"},
+    };
+
+    schema.ambiguousAttrs_ = {
+        {"시간", {"생성시간", "수정시간"}},
+    };
+
+    schema.frames_ = {
+        {"state_possess", "가지다_보유", "*", "state_assign", "", {}, {},
+         {{"owner", {"은", "는", "이", "가"}}, {"object", {"을", "를"}}}, {}, false},
+        {"exam_receive_threshold", "받다", "*", "domain_threshold", "", {}, {},
+         {{"agent", {"이", "가", "은", "는"}}, {"domain", {"에서"}}, {"threshold", {"을", "를"}}}, {}, false},
+        {"receive_from_service", "받다", "*", "call", "응답_받기({source})", {},
+         {"source", "target"},
+         {{"source", {"으로부터", "로부터"}}, {"target", {"을", "를"}}},
+         {{"source", "Service"}}, false},
+        {"apply_transform", "적용하다", "*", "call", "{target}{target_eul} 변환한다({fn})", {},
+         {"fn", "target"},
+         {{"fn", {"을", "를"}}, {"target", {"에"}}}, {}, false},
+        {"buy_for_group", "사다", "햄버거", "workflow_protocol", "",
+         {"all_햄버거 = 햄버거_사기(길이({recipient}))", "햄버거_전달하기(all_햄버거, {recipient})"},
+         {},
+         {{"recipient", {"에게"}}, {"object", {"을", "를"}}}, {}, false},
+        {"compute_average", "구하다", "평균", "call", "평균({source})", {}, {},
+         {{"source", {"의"}}, {"object", {"을", "를"}}}, {}, false},
+        {"compute_sum", "구하다", "합", "call", "합계({source})", {}, {},
+         {{"source", {"의"}}, {"object", {"을", "를"}}}, {}, false},
+        {"sort_collection", "정렬하다", "*", "call", "{patient}{patient_eul} 정렬한다", {},
+         {"patient"},
+         {{"agent", {"이", "가"}}, {"patient", {"을", "를"}}},
+         {{"agent", "Person"}, {"patient", "Collection"}}, false},
+        {"divide_values", "나누다", "*", "call", "나누기({dividend}, {divisor})", {},
+         {"dividend", "divisor"},
+         {{"dividend", {"을", "를"}}, {"divisor", {"로", "으로"}}}, {}, false},
+        {"add_values", "더하다", "*", "call", "더하기({base}, {delta})", {},
+         {"base", "delta"},
+         {{"base", {"에", "와", "과"}}, {"delta", {"을", "를"}}}, {}, false},
+        {"append_item", "넣다", "*", "call", "{target}에 덧붙인다({item})", {},
+         {"item", "target"},
+         {{"item", {"을", "를"}}, {"target", {"에"}}}, {}, false},
+        {"read_from_file", "읽다", "*", "call", "줄별_읽기({source})", {},
+         {"source"},
+         {{"source", {"에서"}}, {"target", {"을", "를"}}},
+         {{"source", "File"}}, false},
+        {"save_value", "저장하다", "*", "call", "파일_쓰기({dest_or_default}, {content})", {},
+         {"content"},
+         {{"content", {"을", "를"}}, {"dest", {"에"}}}, {}, true},
+        {"delete_file", "삭제하다", "*", "call", "파일_삭제({target})", {},
+         {"target"},
+         {{"target", {"을", "를"}}}, {}, true},
+        {"print_value", "출력하다", "*", "call", "출력({value})", {},
+         {"value"},
+         {{"value", {"을", "를"}}}, {}, false},
+        {"return_value", "돌려주다", "*", "return", "", {},
+         {"value"},
+         {{"value", {"을", "를"}}}, {}, false},
+        {"verify_target", "검증하다", "*", "call", "검증({target})", {},
+         {"target"},
+         {{"target", {"을", "를"}}}, {}, false},
+        {"log_event", "기록하다", "*", "call", "로그_기록({message})", {},
+         {"message"},
+         {{"message", {"을", "를"}}, {"dest", {"에"}}}, {}, false},
+        {"notify_target", "알리다", "*", "call", "알림_전송({recipient_or_default}, {message})", {},
+         {"message"},
+         {{"recipient", {"에게"}}, {"message", {"을", "를"}}}, {}, false},
+        {"convert_type", "변환하다", "*", "call", "{value}{value_eul} {target_type}{target_type_ro} 변환한다", {},
+         {"value", "target_type"},
+         {{"value", {"을", "를"}}, {"target_type", {"로", "으로"}}}, {}, false},
+        {"halt_workflow", "중단하다", "*", "call", "중단", {},
+         {},
+         {{"target", {"을", "를"}}}, {}, true},
+        {"push_person", "밀다", "*", "call", "밀기({agent}, {patient})", {},
+         {"agent", "patient"},
+         {{"agent", {"이", "가"}}, {"patient", {"을", "를"}}},
+         {{"agent", "Person"}, {"patient", "Person"}}, false},
+        {"empty_predicate", "비다", "*", "call", "길이({subject}) == 0", {},
+         {"subject"},
+         {{"subject", {"이", "가", "은", "는"}}}, {}, false},
+        {"qualitative_judge", "판단하다", "*", "qualitative_effect", "", {},
+         {},
+         {{"subject", {"을", "를", "이", "가"}}}, {}, false},
+    };
+
+    return schema;
+}
+
+void DomainSchema::registerFrame(CompoundFrame frame)
+{
+    frames_.erase(
+        std::remove_if(
+            frames_.begin(),
+            frames_.end(),
+            [&frame](const CompoundFrame& existing) { return existing.id == frame.id; }),
+        frames_.end());
+    frames_.insert(frames_.begin(), std::move(frame));
+}
+
+void DomainSchema::registerEntity(std::string name, EntityDef def)
+{
+    entities_[std::move(name)] = std::move(def);
+}
+
+std::set<std::string> DomainSchema::registeredVerbs() const
+{
+    std::set<std::string> verbs;
+    for (const auto& frame : frames_)
+    {
+        if (!frame.verb.empty())
+        {
+            verbs.insert(frame.verb);
+        }
+    }
+    return verbs;
+}
+
+bool DomainSchema::isPrivilegedVerb(const std::string& verb) const
+{
+    for (const auto& frame : frames_)
+    {
+        if (frame.verb == verb && frame.privileged)
+        {
+            return true;
+        }
+    }
+    return isCorePrivilegedVerb(verb);
 }
 
 std::optional<std::string> DomainSchema::resolveUnitAttr(const std::string& unit) const

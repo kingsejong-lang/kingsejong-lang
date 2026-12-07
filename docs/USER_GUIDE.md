@@ -17,10 +17,11 @@
 2. [개발 환경 설정](#개발-환경-설정)
 3. [주요 기능 가이드](#주요-기능-가이드)
 4. [도구 사용법](#도구-사용법)
-5. [표준 라이브러리](#표준-라이브러리)
-6. [디버깅 & 문제 해결](#디버깅--문제-해결)
-7. [모범 사례](#모범-사례)
-8. [FAQ](#faq)
+5. [한국어 마크다운 워크플로우 (`kingsejong workflow`)](#한국어-마크다운-워크플로우-kingsejong-workflow)
+6. [표준 라이브러리](#표준-라이브러리)
+7. [디버깅 & 문제 해결](#디버깅--문제-해결)
+8. [모범 사례](#모범-사례)
+9. [FAQ](#faq)
 
 ---
 
@@ -416,6 +417,112 @@ kingsejong --untrusted myfile.ksj                     # 시스템 경로(/etc, /
 kingsejong --max-time 30 긴작업.ksj          # 30초가 넘으면 멈춘다
 kingsejong --sandbox --max-time 60 남의것.ksj  # 샌드박스 횟수 한도에 시간만 60초로
 ```
+
+---
+
+## 한국어 마크다운 워크플로우 (`kingsejong workflow`)
+
+마크다운 문서(`.md`)에 적힌 통제 한국어 절차문을 표준 KingSejong 코드로 컴파일해 실행하거나 검증한다. 절차 게이트(`## 절차`, `## ~절차`, `## ~하기`, `# ~때:` 제목) 바깥의 일반 설명 문단은 실행하지 않으며, ```` ```ksj ```` 펜스 코드 블록은 게이트 상태와 무관하게 원문 그대로 통과시킨다. 미등록 동사나 해석이 모호한 문장은 실행 중 추측 없이 컴파일 단계에서 즉시 오류로 거부한다.
+
+### 사용법
+
+```bash
+kingsejong workflow [옵션] <파일.md> [인자...]
+```
+
+### 옵션
+
+| 옵션 | 설명 |
+|---|---|
+| `-h, --help` | `workflow` 도움말 메시지 출력 |
+| `--schema 경로` | 도메인 스키마 JSON 파일 경로 지정 |
+| `--emit-ksj` | 컴파일된 KingSejong 코드를 실행하지 않고 표준 출력으로 출력 |
+| `--emit-sourcemap 경로` | 컴파일 성공 시 KSJ-Markdown 소스맵 JSON 저장 |
+| `--trace-workflow` | 조건 미충족 시 결정적 경고 로그 훅 삽입 |
+| `--lock 경로` | 원본 `.md` 의 SHA-256 해시와 하향 코드를 담은 잠금 파일 생성 |
+| `--verify-lock 경로` | 원본 `.md` 의 SHA-256 해시를 잠금 파일과 검증한 뒤 실행 |
+| `--disambiguate` | 모호성 오류 시 Layer 2 후보 JSON 을 `stdout` 에 출력 |
+| `--approve-candidate ID` | 선택한 모호성 후보 `ID` 를 승인하여 `--lock 경로` 에 저장 |
+| `--allow-qualitative` | Layer 3 비결정적 판단(`판단한다`) 실행 허용 |
+| `--mock-qualitative` | 오프라인 `MockQualitativeProvider` 활성화 |
+| `--mock-qualitative-result 값` | 모의 판단 기본 결과 (`참\|거짓\|true\|false`) |
+| `--mock-qualitative-fail 문자열` | 해당 부분 문자열 포함 프롬프트에서 모의 실패 유발 |
+| `--max-qualitative-calls N` | 실행당 최대 `판단한다` 호출 횟수 (0 이상 정수) |
+| `--allow-domain 도메인` | 허용할 외부 판단 도메인 추가 (여러 번 지정 가능) |
+| `--qualitative-url URL` | 외부 판단 공급자 URL 지정 |
+| `--qualitative-snapshot 경로` | 실패 스냅샷 JSON 저장 경로 지정 |
+| `--vm` | 기본 평가기 대신 바이트코드 VM 으로 실행 |
+| `--sandbox` | 샌드박스 모드 적용 (현재 디렉터리와 `--allow-path` 경로만 접근 허용) |
+| `--untrusted` | 비신뢰 모드 적용 (시스템 경로 접근 차단) |
+| `--allow-path 경로` | 샌드박스에서 추가로 허용할 경로 (여러 번 지정 가능) |
+| `--max-time 초` | 실행 시간 한도 지정 (1 이상의 정수 초) |
+
+`--lock` 과 `--verify-lock` 은 동시에 쓸 수 없으며, `--approve-candidate ID` 는 반드시 `--lock 경로` 와 함께 지정해야 한다.
+
+마크다운(`.md`) 워크플로우 문서에서 비표준 활용 변이·두벌식 자판 오타를 안전한 범위 안에서 자동 교정하려면 `fmt --fix` 를 쓴다(`TypoCorrector` 기반 오타 수렴은 `.md` 워크플로우 문서에만 적용되며, `.ksj` 파일에는 기존 AST 포맷터가 동작한다. 새 식별자 선언, 권한 관련 동사, 후보가 여러 개인 모호한 토큰은 자동으로 고치지 않고 경고만 알린다):
+
+```bash
+kingsejong fmt --fix [--check] [--schema 경로] <파일.md>
+```
+
+### 실행 예제
+
+아래 내용으로 `workflow_demo.md` 를 만든다:
+
+```markdown
+# 성적 및 재고 처리 워크플로우
+
+이 문단은 `## 절차` 게이트 밖의 일반 설명이므로 실행되지 않는다.
+
+## 절차
+1. 철수는 사과를 5개 가지고 있다.
+2. 점수들은 [95, 72, 88, 60]이다.
+3. 점수가 80 이상이면 우수이다.
+4. 점수들 중 우수인 점수만 골라서 출력한다.
+5. i가 1부터 3까지 i를 출력한다.
+6. 철수_사과가 3 이상이면:
+  1. "충분"을 출력한다.
+7. 아니면:
+  1. "부족"을 출력한다.
+```
+
+하향 코드 확인, 기본 평가기·`--vm` 실행, 잠금 파일 검증 및 샌드박스 실행:
+
+```bash
+# 1. 하향된 KingSejong 코드만 출력 (실행 안 함)
+kingsejong workflow --emit-ksj workflow_demo.md
+
+# 2. 기본 평가기와 바이트코드 VM 으로 실행 (동일한 결과 출력)
+kingsejong workflow workflow_demo.md
+kingsejong workflow --vm workflow_demo.md
+
+# 3. 조건 미충족 경고 훅 삽입 결과 확인
+kingsejong workflow --trace-workflow --emit-ksj workflow_demo.md
+
+# 4. SHA-256 잠금 파일 생성 후 샌드박스에서 무결성 검증 실행
+kingsejong workflow --lock workflow_demo.ksj.lock workflow_demo.md
+kingsejong workflow --verify-lock workflow_demo.ksj.lock --sandbox workflow_demo.md
+```
+
+실행 출력:
+```
+[95, 88]
+1
+2
+3
+충분
+```
+
+사용자 정의 도메인 스키마를 쓰거나 모호성 후보 조회·승인 잠금, 비결정적 판단(`판단한다`) 모의 실행을 할 때는 해당 옵션을 명시한다:
+
+```bash
+kingsejong workflow --schema custom_schema.json --emit-sourcemap workflow_demo.map.json workflow_demo.md
+kingsejong workflow --disambiguate ambiguous_workflow.md
+kingsejong workflow --approve-candidate C1 --lock approved.ksj.lock ambiguous_workflow.md
+kingsejong workflow --allow-qualitative --mock-qualitative --mock-qualitative-result 참 review_workflow.md
+```
+
+문법 명세와 격틀·잠금·보안 규칙은 [언어 레퍼런스의 한국어 절차문 워크플로우 프론트엔드](LANGUAGE_REFERENCE.md#한국어-절차문-워크플로우-프론트엔드-workflow) 를 본다.
 
 ---
 

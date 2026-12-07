@@ -93,6 +93,9 @@ set(LIB_SOURCES
     src/korean_ir/DomainSchema.cpp
     src/korean_ir/InflectionNormalizer.cpp
     src/korean_ir/KoreanIRCompiler.cpp
+    src/korean_ir/SourceMap.cpp
+    src/korean_ir/Disambiguator.cpp
+    src/korean_ir/QualitativeRuntime.cpp
 )
 
 # 라이브러리 생성 (kingsejong_lib)
@@ -251,6 +254,18 @@ if(Python3_Interpreter_FOUND)
     add_test(
         NAME korean-ir-phase2
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/korean_ir/verify_phase2.py
+                --interpreter $<TARGET_FILE:kingsejong> --gate ALL
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
+        NAME korean-ir-phase3
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/korean_ir/verify_phase3.py
+                --interpreter $<TARGET_FILE:kingsejong> --gate ALL
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
+        NAME korean-ir-phase4
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/korean_ir/verify_phase4.py
                 --interpreter $<TARGET_FILE:kingsejong> --gate ALL
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )

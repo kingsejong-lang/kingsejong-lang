@@ -4,14 +4,17 @@
  * @file KoreanIRCompiler.h
  * @brief Four-stage Controlled Procedural Korean compiler lowering Markdown workflows to canonical KSJ.
  * @author KingSejong Team
- * @date 2026-12-02
+ * @date 2026-12-07
  */
 
+#include "korean_ir/Disambiguator.h"
 #include "korean_ir/DiscourseContext.h"
 #include "korean_ir/DomainSchema.h"
 #include "korean_ir/InflectionNormalizer.h"
+#include "korean_ir/SourceMap.h"
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -68,6 +71,33 @@ nlohmann::json lockEntryToJson(const LockEntry& entry);
 std::optional<LockEntry> lockEntryFromJson(const nlohmann::json& j);
 
 /**
+ * @struct WorkflowConstraint
+ * @brief Security or runtime prohibition extracted from a Korean constraint sentence (`~하지 않는다`, `~해서는 안 된다`).
+ */
+struct WorkflowConstraint
+{
+    std::string kind;         ///< Kind: "deny_file_delete", "deny_file_write", "deny_file_path", "deny_network", "runtime_invariant".
+    std::string target;       ///< Restricted path, domain, resource, or "*" wildcard.
+    std::string verb;         ///< Prohibited verb lemma (if applicable).
+    std::string rawSentence;  ///< Original Korean constraint sentence.
+    int mdLine = 0;           ///< 1-based originating Markdown line number.
+};
+
+/**
+ * @struct DiagnosticEntry
+ * @brief Structured diagnostic anchored to a 1-based Markdown line and UTF-8 byte column span.
+ */
+struct DiagnosticEntry
+{
+    int mdLine = 1;           ///< 1-based Markdown line number.
+    int mdColStart = 1;       ///< 1-based UTF-8 byte column start.
+    int mdColEnd = 1;         ///< 1-based UTF-8 byte column end.
+    std::string severity;     ///< Severity string ("error", "warning", "info").
+    std::string code;         ///< Diagnostic code (e.g., "AMBIGUITY_ERROR", "UNKNOWN_VERB_ERROR", "COMPILE_ERROR").
+    std::string message;      ///< Human-readable diagnostic message.
+};
+
+/**
  * @struct CompileResult
  * @brief Complete output of compiling a Korean procedural workflow document.
  */
@@ -78,11 +108,15 @@ struct CompileResult
     std::vector<std::string> warnings;                       ///< Non-fatal warnings (e.g., out-of-gate prose).
     std::vector<std::string> errors;                         ///< Diagnostic error messages on failure.
     std::optional<LockEntry> lockEntry;                      ///< Generated lockfile entry when compilation succeeds.
+    SourceMap sourceMap;                                     ///< KSJ-to-Markdown source map for diagnostics.
+    std::vector<DiagnosticEntry> diagnostics;                ///< Structured diagnostics anchored to `.md` lines.
+    std::vector<WorkflowConstraint> constraints;             ///< Declared security and runtime prohibition constraints.
+    std::optional<DisambiguationReport> disambiguation;      ///< Layer 2 rewrite candidates when `outcome == AMBIGUITY_ERROR`.
 };
 
 /**
  * @class KoreanIRCompiler
- * @brief Compiles gated Korean Markdown workflows into canonical KingSejong (`.ksj`) source and lockfiles.
+ * @brief Compiles gated Korean Markdown workflows into canonical KingSejong (`.ksj`) source, source maps, and lockfiles.
  */
 class KoreanIRCompiler
 {
@@ -101,7 +135,7 @@ public:
     /**
      * @brief Compile a complete Markdown procedural workflow document.
      * @param doc Raw UTF-8 document bytes (hashed verbatim before CRLF line normalization).
-     * @return CompileResult containing outcome, lowered KSJ, diagnostics, and optional LockEntry.
+     * @return CompileResult containing outcome, lowered KSJ, source map, diagnostics, constraints, and optional LockEntry.
      */
     CompileResult compileDocument(const std::string& doc) const;
 
@@ -114,65 +148,83 @@ public:
     static bool verifyLock(std::string_view source, const LockEntry& entry);
 
 private:
-    DomainSchema schema_;       ///< Domain entity graph and compound case-frame registry.
+    DomainSchema schema_;       ///< Base domain entity graph and compound case-frame registry.
     bool traceWorkflow_;        ///< Enables `--trace-workflow` failure logging hooks.
     std::string schemaVersion_; ///< Version string emitted in `LockEntry::schemaVersion`.
 
     /**
      * @brief Check whether a prose line outside a procedural gate looks like an action sentence.
      * @param text Trimmed line text.
+     * @param registeredVerbs Active verb lemmas for FST lookup.
      * @return true if the line ends with a known inflected verb or `-이다`.
      */
-    bool looksLikeActionSentence(const std::string& text) const;
+    bool looksLikeActionSentence(const std::string& text, const std::set<std::string>& registeredVerbs) const;
 
     /**
      * @brief Run deterministic Zero-Guessing structural and schema ambiguity pre-checks.
      * @param sentence Single gated sentence text.
-     * @return AMBIGUITY_ERROR CompileResult if ambiguous, otherwise std::nullopt.
+     * @param activeSchema Active per-document working schema.
+     * @param discourse Active discourse context.
+     * @return AMBIGUITY_ERROR CompileResult (with DisambiguationReport) if ambiguous, otherwise std::nullopt.
      */
-    std::optional<CompileResult> checkStructuralAmbiguities(const std::string& sentence) const;
+    std::optional<CompileResult> checkStructuralAmbiguities(
+        const std::string& sentence,
+        const DomainSchema& activeSchema,
+        const DiscourseContext& discourse) const;
 
     /**
-     * @brief Parse a procedure definition header (`<param>의 <obj>을/를 <stem>려면:`).
-     * @param header Trimmed header line ending in `하려면:`.
-     * @param discourse Mutable discourse context updated with parameter topic.
-     * @return CompileResult emitting `함수 <obj>_<stem>기(<param>) {` or COMPILE_ERROR.
+     * @brief Parse a procedure definition header and dynamically register its case frame in `activeSchema`.
+     * @param header Trimmed header line ending in `려면:`.
+     * @param activeSchema Mutable per-document schema receiving the newly declared procedure frame.
+     * @param discourse Mutable discourse context updated with parameter topic and procedure name.
+     * @return CompileResult emitting `함수 <name>(<params...>) {` or COMPILE_ERROR.
      */
-    CompileResult parseProcedureHeader(const std::string& header, DiscourseContext& discourse) const;
+    CompileResult parseProcedureHeader(
+        const std::string& header,
+        DomainSchema& activeSchema,
+        DiscourseContext& discourse) const;
 
     /**
      * @brief Compile a single gated procedural sentence.
      * @param text Sentence text without list marker.
+     * @param activeSchema Active per-document schema (including dynamically registered procedures).
      * @param discourse Mutable discourse context.
      * @param pad Indentation prefix for emitted KSJ lines.
+     * @param mdLine 1-based originating Markdown line number.
      * @return CompileResult for the sentence.
      */
     CompileResult compileSentence(
         const std::string& text,
+        const DomainSchema& activeSchema,
         DiscourseContext& discourse,
-        const std::string& pad) const;
+        const std::string& pad,
+        int mdLine) const;
 
     /**
      * @brief Parse a conditional predicate clause into a KSJ boolean expression.
      * @param condRaw Raw condition clause text.
+     * @param activeSchema Active per-document schema.
      * @param discourse Active discourse context.
      * @param[out] outExpr Resulting KSJ condition expression on success.
      * @return std::nullopt on success, or error CompileResult on failure.
      */
     std::optional<CompileResult> parseConditionClause(
         const std::string& condRaw,
+        const DomainSchema& activeSchema,
         DiscourseContext& discourse,
         std::string& outExpr) const;
 
     /**
      * @brief Compile a single- or multi-clause verbal chain (`-아서`/`-어서` pipe and `-고` sequence).
      * @param clean Sentence text stripped of trailing periods.
+     * @param activeSchema Active per-document schema.
      * @param discourse Mutable discourse context.
      * @param pad Indentation prefix for emitted KSJ lines.
      * @return CompileResult for the clause chain.
      */
     CompileResult compileClauseChain(
         const std::string& clean,
+        const DomainSchema& activeSchema,
         DiscourseContext& discourse,
         const std::string& pad) const;
 
@@ -182,6 +234,7 @@ private:
      * @param lemma Normalized verb lemma.
      * @param link Ending linkage role for this clause.
      * @param prevLink Linkage role of the preceding clause, if any.
+     * @param activeSchema Active per-document schema.
      * @param discourse Mutable discourse context.
      * @param pad Indentation prefix for emitted KSJ lines.
      * @return CompileResult for this single clause.
@@ -191,6 +244,7 @@ private:
         const std::string& lemma,
         ClauseLink link,
         std::optional<ClauseLink> prevLink,
+        const DomainSchema& activeSchema,
         DiscourseContext& discourse,
         const std::string& pad) const;
 };

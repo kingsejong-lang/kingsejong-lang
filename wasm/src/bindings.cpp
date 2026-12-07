@@ -17,6 +17,9 @@
 #include "evaluator/Evaluator.h"
 #include "runtime/Environment.h"
 #include "evaluator/Builtin.h"
+#include "korean_ir/DomainSchema.h"
+#include "korean_ir/KoreanIRCompiler.h"
+#include <nlohmann/json.hpp>
 
 using namespace emscripten;
 using namespace kingsejong;
@@ -105,6 +108,89 @@ public:
     }
 
     /**
+     * @brief 한국어 마크다운 워크플로우를 컴파일하여 결과 JSON 문자열을 반환
+     * @param markdown 한국어 마크다운 워크플로우 문서
+     * @param schemaJson 도메인 스키마 JSON 문자열 (비어 있으면 내장 최소 스키마 사용)
+     * @return outcome, ksj_code, errors, warnings, source_map 필드를 담은 JSON 문자열
+     *
+     * 파일시스템 없이 인메모리 스키마만으로 워크플로우를 컴파일합니다.
+     */
+    std::string compileWorkflow(const std::string& markdown, const std::string& schemaJson) {
+        try {
+            korean_ir::DomainSchema schema = loadSchemaFromString(schemaJson);
+            korean_ir::KoreanIRCompiler compiler(std::move(schema));
+            const korean_ir::CompileResult res = compiler.compileDocument(markdown);
+
+            nlohmann::json result{
+                {"outcome", korean_ir::outcomeToString(res.outcome)},
+                {"ksj_code", res.ksjCode},
+                {"errors", res.errors},
+                {"warnings", res.warnings},
+                {"source_map", res.sourceMap.toJson()}
+            };
+            return result.dump();
+        } catch (const std::exception& e) {
+            nlohmann::json errJson{
+                {"outcome", "COMPILE_ERROR"},
+                {"ksj_code", ""},
+                {"errors", nlohmann::json::array({std::string("스키마/컴파일 오류: ") + e.what()})},
+                {"warnings", nlohmann::json::array()},
+                {"source_map", nlohmann::json{{"version", "1.0"}, {"mappings", nlohmann::json::array()}}}
+            };
+            return errJson.dump();
+        }
+    }
+
+    /**
+     * @brief 한국어 마크다운 워크플로우를 컴파일하고 브라우저 결정적 모드로 실행
+     * @param markdown 한국어 마크다운 워크플로우 문서
+     * @param schemaJson 도메인 스키마 JSON 문자열 (비어 있으면 내장 최소 스키마 사용)
+     * @return 실행 결과 문자열 또는 "ERROR: " 접두사 오류 메시지
+     *
+     * Layer 3 비결정적 판단(`판단한다`)은 브라우저 결정적 실행 모드에서 거부합니다.
+     */
+    std::string evaluateWorkflow(const std::string& markdown, const std::string& schemaJson) {
+        try {
+            korean_ir::DomainSchema schema = loadSchemaFromString(schemaJson);
+            korean_ir::KoreanIRCompiler compiler(std::move(schema));
+            const korean_ir::CompileResult res = compiler.compileDocument(markdown);
+
+            if (res.outcome == korean_ir::CompileOutcome::AMBIGUITY_ERROR ||
+                res.outcome == korean_ir::CompileOutcome::UNKNOWN_VERB_ERROR ||
+                res.outcome == korean_ir::CompileOutcome::COMPILE_ERROR) {
+                std::ostringstream oss;
+                oss << "ERROR: [" << korean_ir::outcomeToString(res.outcome) << "]";
+                if (!res.diagnostics.empty()) {
+                    for (const auto& d : res.diagnostics) {
+                        oss << "\n줄 " << d.mdLine << ": " << d.message;
+                    }
+                } else {
+                    for (const auto& err : res.errors) {
+                        oss << "\n" << err;
+                    }
+                }
+                return oss.str();
+            }
+
+            if (res.outcome == korean_ir::CompileOutcome::QUALITATIVE_EFFECT) {
+                return "ERROR: 비결정적 판단(판단한다)은 브라우저 결정적 실행 모드에서 허용되지 않습니다.";
+            }
+
+            if (res.outcome == korean_ir::CompileOutcome::IGNORED_PROSE) {
+                return "";
+            }
+
+            std::string output = evaluate(res.ksjCode);
+            if (output.rfind("ERROR: ", 0) == 0) {
+                return res.sourceMap.remapDiagnostic(output, "");
+            }
+            return output;
+        } catch (const std::exception& e) {
+            return std::string("ERROR: ") + e.what();
+        }
+    }
+
+    /**
      * @brief 환경 초기화 (변수 모두 삭제)
      *
      * 새로운 환경을 생성하고 내장 함수를 다시 등록합니다.
@@ -124,6 +210,18 @@ public:
     }
 
 private:
+    /**
+     * @brief JSON 문자열에서 도메인 스키마를 로드하거나 내장 최소 스키마를 반환
+     * @param schemaJson 도메인 스키마 JSON 문자열
+     * @return 로드된 DomainSchema 인스턴스
+     */
+    static korean_ir::DomainSchema loadSchemaFromString(const std::string& schemaJson) {
+        if (schemaJson.find_first_not_of(" \t\r\n") == std::string::npos) {
+            return korean_ir::DomainSchema::loadMinimalEmbedded();
+        }
+        return korean_ir::DomainSchema::loadFromJson(nlohmann::json::parse(schemaJson));
+    }
+
     std::shared_ptr<evaluator::Environment> env_;
 };
 
@@ -132,6 +230,8 @@ EMSCRIPTEN_BINDINGS(kingsejong) {
     class_<KingSejongInterpreter>("KingSejongInterpreter")
         .constructor<>()
         .function("evaluate", &KingSejongInterpreter::evaluate)
+        .function("compileWorkflow", &KingSejongInterpreter::compileWorkflow)
+        .function("evaluateWorkflow", &KingSejongInterpreter::evaluateWorkflow)
         .function("reset", &KingSejongInterpreter::reset)
         .function("version", &KingSejongInterpreter::version)
         ;

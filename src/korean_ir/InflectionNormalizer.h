@@ -2,13 +2,15 @@
 
 /**
  * @file InflectionNormalizer.h
- * @brief Pure UTF-8 Korean inflection lookup, eojeol tokenization, particle splitting, and jamo diagnostics.
+ * @brief Pure UTF-8 Korean inflection FST, eojeol tokenization, particle splitting, phonetic/keyboard helpers.
  * @author KingSejong Team
- * @date 2026-12-02
+ * @date 2026-12-07
  */
 
 #include "korean_ir/DomainSchema.h"
+#include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,12 +24,14 @@ namespace korean_ir {
  */
 enum class ClauseLink
 {
-    FINAL,      ///< Sentence-final declarative or imperative ending (`-다`, `-는다`, `-하라`).
-    COND,       ///< Conditional clause ending (`-(으)면`, `-다면`, `-ㄴ다면`).
-    SEQ_GO,     ///< Sequential clause ending (`-고`) that shares prior patient NP.
-    PIPE_ASEO,  ///< Pipe clause ending (`-아서`/`-어서`/`-어`) that passes prior result.
-    DEF,        ///< Procedure header ending (`-(으)려면`).
-    RETURN      ///< Return predicate (`돌려준다`).
+    FINAL,          ///< Sentence-final declarative, imperative, or propositive ending (`-다`, `-는다`, `-하라`, `-하세요`, `-자`).
+    COND,           ///< Conditional clause ending (`-(으)면`, `-다면`, `-ㄴ다면`).
+    SEQ_GO,         ///< Sequential clause ending (`-고`) that shares prior patient NP.
+    PIPE_ASEO,      ///< Pipe clause ending (`-아서`/`-어서`/`-어`) that passes prior result.
+    DEF,            ///< Procedure header ending (`-(으)려면`).
+    RETURN,         ///< Return predicate (`돌려준다`).
+    INTERROGATIVE,  ///< Interrogative ending (`-는가`, `-ㄴ가`, `-인가`, `-니`, `-나요`, `-습니까`) producing boolean value.
+    SIMULTANEOUS    ///< Simultaneous progression ending (`-면서`, `-으면서`) used in range iteration.
 };
 
 /**
@@ -61,24 +65,52 @@ struct QuantityValue
 };
 
 /**
+ * @struct HangulJamo
+ * @brief Decomposed Unicode indices for a modern Hangul syllable (`U+AC00..U+D7A3`).
+ */
+struct HangulJamo
+{
+    uint32_t cho = 0;   ///< Initial consonant index (`0..18`).
+    uint32_t jung = 0;  ///< Medial vowel index (`0..20`).
+    uint32_t jong = 0;  ///< Final consonant index (`0..27`, `0` means no coda).
+};
+
+/**
  * @class InflectionNormalizer
- * @brief Stateless UTF-8 utilities for Korean procedural morphology and tokenization.
+ * @brief Stateless UTF-8 utilities for Korean procedural morphology, reverse-FST inflection, and typo metrics.
  */
 class InflectionNormalizer
 {
 public:
     /**
-     * @brief Look up a surface verb token in the closed-set procedural inflection table.
-     * @param surface Inflected Korean verb surface token.
+     * @brief Look up a surface verb token in the closed-set procedural table and built-in reverse FST.
+     * @param surface Inflected Korean verb surface token (trailing question mark is tolerated).
      * @return InflectionEntry if recognized, otherwise std::nullopt.
      */
     static std::optional<InflectionEntry> lookupInflection(const std::string& surface);
+
+    /**
+     * @brief Look up a surface verb token using built-in lemmas plus dynamic extra verb lemmas from schema or user defs.
+     * @param surface Inflected Korean verb surface token.
+     * @param extraVerbs Additional registered dictionary lemmas (e.g., `"할인하다"`, `"돕다"`).
+     * @return InflectionEntry if recognized over the closed stem lexicon, otherwise std::nullopt.
+     */
+    static std::optional<InflectionEntry> lookupInflection(
+        const std::string& surface,
+        const std::set<std::string>& extraVerbs);
 
     /**
      * @brief Return all known inflected surface forms in deterministic sorted order.
      * @return Sorted vector of known surface verb forms.
      */
     static std::vector<std::string> knownInflections();
+
+    /**
+     * @brief Return all known inflected surface forms including generated core forms for extra registered verbs.
+     * @param extraVerbs Additional registered dictionary verb lemmas.
+     * @return Sorted deduplicated vector of known surface verb forms.
+     */
+    static std::vector<std::string> knownInflections(const std::set<std::string>& extraVerbs);
 
     /**
      * @brief Split a UTF-8 clause into Korean eojeols while preserving `[...]`, `"..."을`, and `'...'를`.
@@ -125,6 +157,37 @@ public:
     static std::vector<std::string> jamoDistance1Candidates(
         const std::string& unknownWord,
         const std::vector<std::string>& knownWords);
+
+    /**
+     * @brief Normalize a Korean word according to simplified standard pronunciation rules for phonetic typo matching.
+     * @param word Input UTF-8 Korean word.
+     * @return Canonical phonetic key normalizing coda neutralization, vowel mergers, liaison, and assimilation.
+     */
+    static std::string normalizeStandardPronunciation(const std::string& word);
+
+    /**
+     * @brief Find candidates differing by at most one adjacent-key substitution on a standard Dubeolsik keyboard.
+     * @param unknownWord Unrecognized word token.
+     * @param knownWords Candidate dictionary words.
+     * @return Sorted unique list of Dubeolsik adjacent-key candidates.
+     */
+    static std::vector<std::string> dubeolsikAdjacentCandidates(
+        const std::string& unknownWord,
+        const std::vector<std::string>& knownWords);
+
+    /**
+     * @brief Decompose a modern Hangul syllable code point into `(cho, jung, jong)` indices.
+     * @param cp Unicode code point.
+     * @return HangulJamo if `cp` is in `U+AC00..U+D7A3`, otherwise std::nullopt.
+     */
+    static std::optional<HangulJamo> decomposeSyllable(char32_t cp);
+
+    /**
+     * @brief Compose `(cho, jung, jong)` indices into a UTF-8 encoded modern Hangul syllable string.
+     * @param jamo Decomposed Hangul jamo triple.
+     * @return UTF-8 string of one Hangul syllable, or empty string if indices are out of range.
+     */
+    static std::string composeSyllable(const HangulJamo& jamo);
 
     /**
      * @brief Select `을` or `를` based on the final Hangul syllable of a noun (fallback `을` for non-Hangul).

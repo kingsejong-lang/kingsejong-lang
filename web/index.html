@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="한글 기반 프로그래밍 언어 KingSejong의 온라인 플레이그라운드">
-    <meta name="keywords" content="KingSejong, 한글, 프로그래밍 언어, 플레이그라운드, WebAssembly">
+    <meta name="keywords" content="KingSejong, 한글, 프로그래밍 언어, 플레이그라운드, WebAssembly, 한국어 워크플로우">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="KingSejong">
     <meta property="og:locale" content="ko_KR">
     <meta property="og:title" content="KingSejong 플레이그라운드">
-    <meta property="og:description" content="한글 기반 프로그래밍 언어 KingSejong 을 브라우저에서 바로 실행해 본다">
+    <meta property="og:description" content="한글 기반 프로그래밍 언어 KingSejong과 한국어 절차문 워크플로우를 브라우저에서 바로 실행해 본다">
     <meta property="og:url" content="https://kingsejong-lang.github.io/kingsejong-lang/">
     <meta property="og:image" content="https://kingsejong-lang.github.io/kingsejong-lang/og.png">
     <meta property="og:image:width" content="1200">
@@ -29,19 +29,39 @@
                 <span class="title-text">KingSejong</span>
                 <span class="title-subtitle">온라인 플레이그라운드</span>
             </h1>
-            <div class="header-actions">
-                <button id="runBtn" class="btn btn-primary" title="코드 실행 (Ctrl+Enter)">
-                    ▶️ 실행
-                </button>
-                <button id="clearBtn" class="btn btn-secondary" title="출력 지우기">
-                    🗑️ 지우기
-                </button>
-                <button id="resetBtn" class="btn btn-secondary" title="환경 초기화">
-                    🔄 초기화
-                </button>
-                <button id="examplesBtn" class="btn btn-secondary" title="예제 보기">
-                    📚 예제
-                </button>
+            <div class="header-controls">
+                <div class="selector-group" aria-label="실행 설정">
+                    <label class="selector-label" for="modeSelect">모드</label>
+                    <select id="modeSelect" class="select-control" title="편집·실행 모드 선택">
+                        <option value="ksj">KingSejong (.ksj)</option>
+                        <option value="workflow">한국어 워크플로우 (.md)</option>
+                    </select>
+                    <label class="selector-label" for="engineSelect">엔진</label>
+                    <select id="engineSelect" class="select-control" title="실행 엔진 선택">
+                        <option value="ast">평가기 (AST)</option>
+                        <option value="vm">바이트코드 VM</option>
+                    </select>
+                </div>
+                <div class="header-actions">
+                    <button id="runBtn" class="btn btn-primary" title="코드 실행 (Ctrl+Enter)" disabled>
+                        ▶️ 실행
+                    </button>
+                    <button id="compilePreviewBtn" class="btn btn-accent is-hidden" title="한국어 워크플로우를 KingSejong 코드로 변환 미리보기 및 중의성 진단" disabled>
+                        🔍 변환 미리보기
+                    </button>
+                    <button id="fixBtn" class="btn btn-accent is-hidden" title="워크플로우 안전한 오타 자동 교정 (fmt --fix)" disabled>
+                        🔧 오타 교정
+                    </button>
+                    <button id="clearBtn" class="btn btn-secondary" title="출력 지우기">
+                        🗑️ 지우기
+                    </button>
+                    <button id="resetBtn" class="btn btn-secondary" title="환경 초기화" disabled>
+                        🔄 초기화
+                    </button>
+                    <button id="examplesBtn" class="btn btn-secondary" title="예제 보기">
+                        📚 예제
+                    </button>
+                </div>
             </div>
         </div>
     </header>
@@ -51,7 +71,10 @@
         <!-- 왼쪽: 코드 에디터 -->
         <div class="editor-panel">
             <div class="panel-header">
-                <h2 class="panel-title">코드 에디터</h2>
+                <div class="panel-title-group">
+                    <h2 class="panel-title">코드 에디터</h2>
+                    <span id="editorModeBadge" class="mode-badge mode-ksj">KSJ</span>
+                </div>
                 <div class="status" id="status">
                     <span class="status-icon">⏳</span>
                     <span class="status-text">로딩 중...</span>
@@ -64,6 +87,7 @@
         <div class="output-panel">
             <div class="panel-header">
                 <h2 class="panel-title">실행 결과</h2>
+                <span id="engineBadge" class="engine-badge">AST 평가기</span>
             </div>
             <div id="output" class="output-container">
                 <div class="output-placeholder">
@@ -78,12 +102,13 @@
     </main>
 
     <!-- 예제 모달 -->
-    <div id="examplesModal" class="modal">
+    <div id="examplesModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="examplesModalTitle">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📚 예제 프로그램</h2>
-                <button class="modal-close" id="closeModal">&times;</button>
+                <h2 id="examplesModalTitle">📚 예제 프로그램</h2>
+                <button class="modal-close" id="closeModal" aria-label="닫기">&times;</button>
             </div>
+            <div class="modal-filters" id="exampleFilters"></div>
             <div class="modal-body" id="examplesList">
                 <!-- 예제 목록이 여기에 동적으로 추가됩니다 -->
             </div>
@@ -95,7 +120,8 @@
         <p>
             <span id="footer-version">KingSejong (WebAssembly)</span> |
             <a href="./docs/">문서</a> |
-            <a href="https://github.com/kingsejong-lang/kingsejong-lang" target="_blank">GitHub</a> |
+            <a href="./api/">C++ API 레퍼런스</a> |
+            <a href="https://github.com/kingsejong-lang/kingsejong-lang" target="_blank" rel="noopener noreferrer">GitHub</a> |
             Made with ❤️ by KingSejong Team
         </p>
     </footer>

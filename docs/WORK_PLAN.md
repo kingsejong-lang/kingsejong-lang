@@ -1,8 +1,8 @@
 # KingSejong 통합 작업 플랜
 
-> **목적**: `v0.8.0` 이후 `main` 브랜치 기준선 위에 놓인 즉시 실행 과제(문서·운영 정리), 한국어 절차문/워크플로우 IR 후속 구현(Phase 3+), 그리고 코어 로드맵(`v0.9.0+`) 연계 항목을 하나로 묶어 관리하는 활성 작업 계획서다.
+> **목적**: `v0.9.0` 기준선에서 완료된 한국어 절차문/워크플로우 IR 구현(Phase 1–4) · v0.9.0 웹 플레이그라운드 통합 내역과, 이후 코어 로드맵(`v0.10.0+`) 연계 과제를 하나로 묶어 관리하는 통합 작업 계획서다.
 
-**기준 버전**: `v0.8.0` + Korean Workflow IR Phase 1·2 완료
+**기준 버전**: `v0.9.0` (Korean Workflow IR Phase 1–4 및 WASM 웹 플레이그라운드 v0.9.0 통합 완료)
 **코어 로드맵**: [ROADMAP.md](./ROADMAP.md) | **설계 철학**: [LANGUAGE_DESIGN_PHILOSOPHY.md](./design/LANGUAGE_DESIGN_PHILOSOPHY.md)
 **워크플로우 IR 기준 아키텍처**: `docs/research/KOREAN_WORKFLOW_IR_ANALYSIS.md`
 
@@ -10,10 +10,11 @@
 
 ## 1. 개요 및 현재 기준선 (Baseline)
 
-현재 `main` 브랜치는 **KingSejong v0.8.0** 코어(평가기, `--vm` 바이트코드 VM, 250개 표준 라이브러리, Linter/Formatter/Debugger/LSP/WASM) 위에 **한국어 워크플로우 IR(Korean Workflow IR)** Phase 1·2가 통합된 상태다.
+현재 `v0.9.0` 릴리스 기준선은 **KingSejong 코어**(평가기, `--vm` 바이트코드 VM, 250개 표준 라이브러리, Linter/Formatter/Debugger/LSP/WASM) 위에 **한국어 워크플로우 IR(Korean Workflow IR)** Phase 1–4 및 듀얼 모드 WASM 웹 플레이그라운드가 통합 완료된 상태다.
 
 - **Phase 1 완료 (PR #133 · #134)**: `src/korean_ir/` 프론트엔드 모듈, `kingsejong workflow` CLI, 격틀·어간 정규화 기반 하향(lowering), SHA-256 `ksj.lock` 검증 및 수용 게이트 `V1`–`V7` 통과.
 - **Phase 2 완료 (PR #136)**: `G01`–`G05` 구문 확장(관형절 필터링 `걸러낸다`, 명사형 `-기` 함수 값 및 `적용하다`, 조건절 복합 불리언 `-거나`/`-이고`, 선언적 서술어 약식 정의, 복합 조사 `으로부터` 등 및 `-하다` FST 축약 복원), 50/50 절차문 코퍼스 100% 통과, 수용 게이트 `V8`–`V12` 통과.
+- **Phase 3·4 및 v0.9.0 릴리스 통합 완료 (PR #138 · v0.9.0)**: `stdlib/korean_ir/schema.json`(424개 격틀)·사용자 동적 등록(`V13`), 7대 불규칙 활용 FST·의문/명령/동시반복(`V14`), 표·`~할 때:`·제약 문장(`V15`), Layer 2 중의성 해소 보조(`--disambiguate`/`--approve-candidate`) 및 `kingsejong fmt --fix`(`V16`), Layer 3 `판단한다` 정책 런타임(`V17`), `.md` 소스맵·LSP·듀얼 모드 WASM 플레이그라운드(AST/VM 전환, 424개 격틀 사전, `fixWorkflow`, `SANDBOX` 기본 정책, DOM XSS 및 상태 격리 수정) 통합(`V18`) 통과.
 - **핵심 아키텍처 불변식 (Invariants)**:
   1. **기존 코어 무침습 격리**: `src/lexer/`, `src/parser/`, `src/ast/`, `src/semantic/`, `src/evaluator/`, `src/bytecode/`, `src/security/` 등 기존 코어 서브시스템 변경 0줄을 유지한다.
   2. **Zero-Guessing**: 미등록 동사, 격틀 슬롯 불일치, 모호한 해석은 실행 시 추측하지 않고 컴파일 타임에 즉시 거부한다.
@@ -26,30 +27,30 @@
 
 Phase 1·2 머지 직후 별도 설계 변경 없이 바로 착수·완료할 수 있는 문서화 및 저장소 위생 작업이다.
 
-| ID | 작업 항목 | 주요 대상 | 완료 기준 |
-|---|---|---|---|
-| `T-NOW-1` | `kingsejong workflow` CLI·옵션·예제 문서화 | [CHANGELOG.md](../CHANGELOG.md)(Unreleased), [USER_GUIDE.md](./USER_GUIDE.md), [LANGUAGE_REFERENCE.md](./LANGUAGE_REFERENCE.md) | `--schema`, `--emit-ksj`, `--trace-workflow`, `--lock`, `--verify-lock`, `--allow-qualitative`, `--vm`, `--sandbox` 옵션 설명 및 실행 예제 수록 |
-| `T-NOW-2` | 도메인 스키마 정식 리소스 이전 및 스파이크 정리 | `scripts/korean_ir_spike/schema.json`, `scripts/korean_ir_spike/` | 프로토타입 스키마를 정식 리소스 경로로 이전하고 기본 탐색 경로 연결; Python 스파이크 코드의 아카이브 또는 제거 여부 확정 |
-| `T-NOW-3` | 머지 완료 작업 브랜치 정리 | `feat/korean-ir-phase2`, `research/korean-procedural-ir-spike` 등 | `main`에 머지 완료된 로컬/원격 작업 브랜치 정리 |
+| ID | 상태 | 작업 항목 | 주요 대상 | 완료 기준 |
+|---|---|---|---|---|
+| `T-NOW-1` | ✅ 완료 (v0.9.0) | `kingsejong workflow` CLI·옵션·예제 문서화 | [CHANGELOG.md](../CHANGELOG.md)(v0.9.0), [USER_GUIDE.md](./USER_GUIDE.md), [LANGUAGE_REFERENCE.md](./LANGUAGE_REFERENCE.md) | `--schema`, `--emit-ksj`, `--trace-workflow`, `--lock`, `--verify-lock`, `--allow-qualitative`, `--vm`, `--sandbox` 옵션 설명 및 실행 예제 수록 |
+| `T-NOW-2` | ✅ 완료 (v0.9.0) | 도메인 스키마 정식 리소스 이전 및 스파이크 정리 | `stdlib/korean_ir/schema.json`, `scripts/korean_ir_spike/` | 정식 스키마 리소스(`stdlib/korean_ir/schema.json`, 424개 격틀) 및 기본 탐색 경로 연결 완료 |
+| `T-NOW-3` | ✅ 완료 (v0.9.0) | 머지 완료 작업 브랜치 정리 | `feat/korean-ir-phase2`, `research/korean-procedural-ir-spike` 등 | `main`에 머지 완료된 로컬/원격 작업 브랜치 정리 |
 
 ---
 
-## 3. 트랙 B — 한국어 절차문/워크플로우 IR 후속 구현 리스트 (Phase 3+)
+## 3. 트랙 B — 한국어 절차문/워크플로우 IR 구현 완료 내역 (Phase 3·4)
 
 ### 요약표
 
-| ID | 게이트 | 제목 | 핵심 목표 |
-|---|---|---|---|
-| `P3-1` | `V13` | 표준 라이브러리(~250개) 격틀 사전 확장 & 사용자 정의 동사 동적 등록 | 내장·표준 라이브러리 전체 격틀 등록 및 사용자 정의 절차문(`~하려면:`)의 자유 어순/활용 호출 지원 |
-| `P3-2` | `V14` | 범용 한국어 불규칙 활용 FST & 어미 확장 | `InflectionNormalizer.cpp`의 11개 하드코딩 `-하다` 어간을 넘어 7종 불규칙·축약·의문/명령/동시반복 어미 지원 |
-| `P3-3` | `V15` | 마크다운 스킬/프롬프트 문서 구조 확장 | 마크다운 표, `~할 때:` 이벤트 규칙, 금지 제약 문장(`SecurityManager` 연동), 순서 없는 목록 지원 |
-| `P4-1` | `V16` | Layer 2 컴파일 타임 중의성 해소 보조 & 오타 교정 도구화 (`fmt --fix`) | Earley/Chart 파스 포레스트 후보 생성, 승인 결과 `ksj.lock` 잠금, 비표준 활용·두벌식 오타 `fmt --fix` 및 실증 벤치마크 |
-| `P4-2` | `V17` | Layer 3 `판단한다(...)` 비결정적 이펙트 런타임 연동 | 외부 모델 프로바이더 추상화, `SecurityManager` 정책(`--allow-qualitative`), 실패 스냅샷 및 `deterministic: false` 잠금 |
-| `P4-3` | `V18` | 소스맵(`.md` 위치 매핑), AST 직접 하향 및 IDE/WASM 통합 | `.md` 원문 줄/열 소스맵 추적(또는 `SemanticFrameIR → src/ast/` 직접 하향) 및 LSP/VS Code/WASM 진단 통합 |
+| ID | 게이트 | 상태 | 제목 | 핵심 목표 |
+|---|---|---|---|---|
+| `P3-1` | `V13` | ✅ 완료 (v0.9.0) | 표준 라이브러리(~250개) 격틀 사전 확장 & 사용자 정의 동사 동적 등록 | 내장·표준 라이브러리 전체 격틀 등록 및 사용자 정의 절차문(`~하려면:`)의 자유 어순/활용 호출 지원 |
+| `P3-2` | `V14` | ✅ 완료 (v0.9.0) | 범용 한국어 불규칙 활용 FST & 어미 확장 | `InflectionNormalizer.cpp`의 11개 하드코딩 `-하다` 어간을 넘어 7종 불규칙·축약·의문/명령/동시반복 어미 지원 |
+| `P3-3` | `V15` | ✅ 완료 (v0.9.0) | 마크다운 스킬/프롬프트 문서 구조 확장 | 마크다운 표, `~할 때:` 이벤트 규칙, 금지 제약 문장(`SecurityManager` 연동), 순서 없는 목록 지원 |
+| `P4-1` | `V16` | ✅ 완료 (v0.9.0) | Layer 2 컴파일 타임 중의성 해소 보조 & 오타 교정 도구화 (`fmt --fix`) | Earley/Chart 파스 포레스트 후보 생성, 승인 결과 `ksj.lock` 잠금, 비표준 활용·두벌식 오타 `fmt --fix` 및 실증 벤치마크 |
+| `P4-2` | `V17` | ✅ 완료 (v0.9.0) | Layer 3 `판단한다(...)` 비결정적 이펙트 런타임 연동 | 외부 모델 프로바이더 추상화, `SecurityManager` 정책(`--allow-qualitative`), 실패 스냅샷 및 `deterministic: false` 잠금 |
+| `P4-3` | `V18` | ✅ 완료 (v0.9.0) | 소스맵(`.md` 위치 매핑), AST 직접 하향 및 IDE/WASM 통합 | `.md` 원문 줄/열 소스맵 추적 및 LSP/VS Code/듀얼 모드 WASM 웹 플레이그라운드 통합 |
 
 ### 상세 명세
 
-#### `P3-1` (`V13`) — 표준 라이브러리(~250개) 격틀 사전 확장 & 사용자 정의 동사 동적 등록
+#### `P3-1` (`V13`) — 표준 라이브러리(~250개) 격틀 사전 확장 & 사용자 정의 동사 동적 등록 (`✅ 완료 (v0.9.0)`)
 - **목표**: 현재 `schema.json`에 정의된 23개 벤치마크 동사 격틀을 넘어 KingSejong 내장 함수 및 표준 라이브러리(~250개) 전반을 한국어 자연어 절차문에서 호출 가능하게 하고, 사용자가 정의한 절차문 역시 내장 동사와 동일하게 활용할 수 있도록 한다.
 - **범위**:
   - KingSejong 내장·표준 라이브러리 함수군(문자열, 배열, 컬렉션, 수학, 파일, JSON, HTTP 등)의 격틀(조사 슬롯·의미역·기본값) 사전 구축.
@@ -58,7 +59,7 @@ Phase 1·2 머지 직후 별도 설계 변경 없이 바로 착수·완료할 �
   - 표준 라이브러리 핵심 동사군 격틀 매핑 단위 테스트 및 E2E 통과.
   - 사용자 정의 동사의 자유 어순·활용형 호출이 평가기와 `--vm`에서 동일한 결과를 내는지 동치성 검증.
 
-#### `P3-2` (`V14`) — 범용 한국어 불규칙 활용 FST & 어미 확장 (`src/korean_ir/InflectionNormalizer.cpp`)
+#### `P3-2` (`V14`) — 범용 한국어 불규칙 활용 FST & 어미 확장 (`src/korean_ir/InflectionNormalizer.cpp`) (`✅ 완료 (v0.9.0)`)
 - **목표**: 제한된 `-하다` 중심 활용 정규화를 범용 한국어 불규칙 활용·축약 처리기로 확장하되, Zero-Guessing 원칙(미등록 동사 거부)을 훼손하지 않는다.
 - **범위**:
   - 현재 11개 하드코딩 `-하다` 어간에 의존하는 FST 폴백을 일반화하여, 등록된 어간에 한해 `ㅂ/ㄷ/ㅅ/ㅎ/르/러/우` 불규칙 활용과 축약형(`돼→되어`, `나눠→나누어` 등)을 정규화.
@@ -67,7 +68,7 @@ Phase 1·2 머지 직후 별도 설계 변경 없이 바로 착수·완료할 �
   - 활용표(inflection table) 전수 단위 테스트 통과.
   - 미등록 동사·오탈자 입력에 대해 기존 `UNKNOWN_VERB_ERROR` 거부 동작 회귀 없음 확인.
 
-#### `P3-3` (`V15`) — 마크다운 스킬/프롬프트 문서 구조 확장
+#### `P3-3` (`V15`) — 마크다운 스킬/프롬프트 문서 구조 확장 (`✅ 완료 (v0.9.0)`)
 - **목표**: 실전 마크다운 스킬 문서와 에이전트 작업 지시서에서 자주 등장하는 표, 이벤트 절, 금지 규칙, 불릿 목록을 결정적 실행 구조로 포섭한다.
 - **범위**:
   - 마크다운 표(Table) → 딕셔너리 배열(dictionary array)로 하향.
@@ -77,7 +78,7 @@ Phase 1·2 머지 직후 별도 설계 변경 없이 바로 착수·완료할 �
 - **완료/검증 게이트 (`V15`)**:
   - 표 + 이벤트 규칙 + 제약 위반 + 샌드박스 차단을 모두 포함한 스킬 문서 E2E 픽스처 통과(평가기 & `--vm` 동치).
 
-#### `P4-1` (`V16`) — Layer 2 컴파일 타임 중의성 해소 보조 & 오타 교정 도구화 (`fmt --fix`)
+#### `P4-1` (`V16`) — Layer 2 컴파일 타임 중의성 해소 보조 & 오타 교정 도구화 (`fmt --fix`) (`✅ 완료 (v0.9.0)`)
 - **목표**: 실행 중 추측 없이(Zero-Guessing 유지) 컴파일·포맷 단계에서만 중의성 해소 후보와 한국어 맞춤법·자판 오타 교정 제안을 제공한다.
 - **범위**:
   - 모호한 문장에 대한 Chart/Earley 파스 포레스트(parse forest) 후보 생성 및 비모호 재작성(disambiguated rewrite) 제안; 사용자/검증자 승인 결과를 `ksj.lock`에 잠금 기록.
@@ -87,7 +88,7 @@ Phase 1·2 머지 직후 별도 설계 변경 없이 바로 착수·완료할 �
   - 재작성 제안 및 `ksj.lock` 잠금 검증 E2E 테스트 통과.
   - 오타 교정 실증 벤치마크 게이트 통과(의도 일치 `>= 90%`, 오교정 `<= 1%`).
 
-#### `P4-2` (`V17`) — Layer 3 `판단한다(...)` 비결정적 이펙트 런타임 연동
+#### `P4-2` (`V17`) — Layer 3 `판단한다(...)` 비결정적 이펙트 런타임 연동 (`✅ 완료 (v0.9.0)`)
 - **목표**: 정성적·비결정적 판단이 필요한 절차를 명시적 효과 경계(`판단한다(...)`)로 분리하여 보안 정책과 잠금 규칙 아래 실행한다.
 - **범위**:
   - 외부 모델 프로바이더(provider) 추상화 인터페이스 정의.
@@ -97,27 +98,28 @@ Phase 1·2 머지 직후 별도 설계 변경 없이 바로 착수·완료할 �
   - Mock 프로바이더 기반 E2E 테스트로 샌드박스 허용/거부 분기 검증.
   - `ksj.lock`의 `deterministic: false` 명시 및 잠금 강제 규칙 검증.
 
-#### `P4-3` (`V18`) — 소스맵(`.md` 위치 매핑), AST 직접 하향 및 IDE/WASM 통합
+#### `P4-3` (`V18`) — 소스맵(`.md` 위치 매핑), AST 직접 하향 및 IDE/WASM 통합 (`✅ 완료 (v0.9.0)`)
 - **목표**: 한국어 워크플로우(`.md`)의 진단 위치 정확도를 원문 기준으로 끌어올리고, 편집기·웹 플레이그라운드와 매끄럽게 통합한다.
 - **범위**:
   - 원본 `.md` 줄/열 위치에서 하향된 `.ksj`로의 소스맵(source map) 추적 구축(또는 일급 함수 프레임 메타데이터를 포함한 `SemanticFrameIR → src/ast/` 직접 하향 전환).
   - LSP, VS Code 확장, WebAssembly(WASM) 플레이그라운드에 `.md` 한국어 워크플로우 진단 및 실행 지원 통합.
+  - **v0.9.0 플레이그라운드·릴리스 통합**: `.ksj` / `.md` 듀얼 실행 및 변환 미리보기(Layer 2 재작성 후보 포함), AST/VM 엔진 전환(`evaluateVm`·`evaluateWorkflowVm`), `fixWorkflow`, 424개 격틀 사전(`./schema.json`) 탑재, 브라우저 `SANDBOX` 기본 정책 및 DOM XSS·전역 환경 격리·레이스 컨디션 수정 완료.
 - **완료/검증 게이트 (`V18`)**:
   - `.md` 원문 기준 오류·린트 진단 위치 정확도 테스트 통과.
   - LSP 및 WASM 플레이그라운드 클린 빌드 및 통합 테스트 통과.
 
 ---
 
-## 4. 트랙 C — KingSejong 코어 로드맵 연계 항목 (v0.9.0+)
+## 4. 트랙 C — KingSejong 코어 로드맵 연계 항목 (v0.10.0+)
 
 한국어 워크플로우 IR 트랙과 병행·연계되는 KingSejong 언어 코어 및 생태계 과제다. 상세 히스토리와 버전별 목표는 [ROADMAP.md](./ROADMAP.md)를 따른다.
 
-- **v0.9.0 안정화 및 문서화**: 성능 프로파일링·최적화, 엣지 케이스 테스트 강화, 튜토리얼 시리즈 확장.
+- **v0.10.0 안정화 및 문서화**: 성능 프로파일링·최적화, 엣지 케이스 테스트 강화, 튜토리얼 시리즈 확장.
 - **도구/생태계 배포**: VS Code 확장 Marketplace 등록 및 배포.
 - **네이티브 확장 모듈 API (C ABI)**: 공유 라이브러리(`.so`/`.dylib`/`.dll`) 기반 내장 함수 등록, 탐색 경로 규칙, `--sandbox`/`--untrusted` 보안 정책.
 - **표준 라이브러리 고도화**: `stdlib/network.ksj`(소켓·HTTP 서버·WebSocket) 및 `stdlib/collections`(우선순위 큐·그래프·트리·불변 컬렉션) 확장(GUI/ML은 네이티브 확장 API 이후 별도 저장소 분리).
-- **v0.10.0 메모리/GC 최적화**: Incremental GC, 메모리 풀링 최적화, 세대별 GC 개선.
-- **v0.11.0 확장 런타임**: 멀티스레딩 지원(스레드·동기화·채널) 및 LLVM 백엔드(선택).
+- **v0.11.0 메모리/GC 최적화**: Incremental GC, 메모리 풀링 최적화, 세대별 GC 개선.
+- **v0.12.0 확장 런타임**: 멀티스레딩 지원(스레드·동기화·채널) 및 LLVM 백엔드(선택).
 
 ---
 

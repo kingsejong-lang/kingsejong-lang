@@ -7,18 +7,25 @@
 
 ## [Unreleased]
 
+## [v0.9.0] - 2026-12-07
+
+v0.8.0 과 100% 하위 호환됩니다.
+
 ### 추가
 - 한국어 마크다운 절차문 컴파일러(`src/korean_ir/`) 및 `kingsejong workflow` 서브커맨드. 마크다운 문서의 절차 게이트(`## 절차`, `## ~절차`, `## ~하기`, `# ~때:` 제목) 내부 구문을 결정적 KingSejong 코드로 하향(lowering)해 기본 평가기 또는 `--vm` 바이트코드 VM 에서 동치 실행하며, 게이트 밖 일반 산문은 실행하지 않는다(단, ```` ```ksj ```` 펜스 코드 블록은 게이트 상태와 무관하게 원문 그대로 통과시킨다).
   - **Phase 1·2 완료**: 소유·상태·동작 격틀 매핑, 조건(`-(으)면`/`-거나`/`-이고`)·반복(`마다`/`부터..까지`/`동안`/`-ㄹ 때까지`), 사용자 절차 정의(`~하려면:`)·약식 서술어(`~이면 ~이다`), 관형절 필터링(`걸러낸다`), 명사형 `-기` 함수 값 및 `적용하다`, 복합 조사(`으로부터` 등)·`-하다` FST 축약 복원, SHA-256 `ksj.lock` 잠금·검증.
   - **Phase 3·4 확장**: 표준 라이브러리 격틀 사전(`stdlib/korean_ir/schema.json`) 및 사용자 정의 절차문 동적 등록, 7대 불규칙 활용(`ㅂ/ㄷ/ㅅ/ㅎ/르/러/우`) FST·의문/명령/동시반복(`-(으)면서`) 어미, 마크다운 표·`~할 때:` 이벤트 규칙·제약 문장(`~하지 않는다`/`~해서는 안 된다`), Layer 2 중의성 해소 보조(`--disambiguate`, `--approve-candidate`) 및 마크다운(`.md`) 전용 `TypoCorrector` 기반 `kingsejong fmt --fix`, Layer 3 `판단한다` 정책 런타임(`QualitativeRuntime` 및 오프라인 `MockQualitativeProvider`), `.md` 원문 소스맵(`--emit-sourcemap`)·LSP·WASM 통합.
 - `kingsejong workflow` CLI 옵션: `--schema`, `--emit-ksj`, `--emit-sourcemap`, `--trace-workflow`, `--lock`, `--verify-lock`, `--disambiguate`, `--approve-candidate`, `--allow-qualitative`, `--mock-qualitative`, `--mock-qualitative-result`, `--mock-qualitative-fail`, `--max-qualitative-calls`, `--allow-domain`, `--qualitative-url`, `--qualitative-snapshot`, `--vm`, `--sandbox`, `--untrusted`, `--allow-path`, `--max-time`.
 - `kingsejong fmt` 확장 옵션: `--fix [--check] [--schema 경로]` (`.md` 워크플로우 문서에는 `TypoCorrector` 안전 오타 교정을 적용하고, `.ksj` 파일은 기존 AST 포맷터를 사용).
+- 웹 플레이그라운드 v0.9.0 업그레이드: 한국어 절차문 워크플로우(`.md`) 실행·변환 미리보기(Layer 2 중의성 재작성 후보 포함)·오타 교정(`fixWorkflow`), 평가기(AST)/바이트코드 VM 엔진 전환, 공식 424개 격틀 사전(`schema.json`) 탑재, Monaco 커스텀 `kingsejong`·`kingsejong-workflow` 구문 강조 및 `Ctrl + /` 주석 토글, v0.8–v0.9 신규 예제 추가.
+- WASM API 확장: `evaluateVm`, `evaluateWorkflowVm`, `fixWorkflow`, `compileWorkflow`의 `diagnostics`/`constraints`/`disambiguation` 확장 필드 및 브라우저 기본 `SANDBOX` 보안 정책·네트워크 차단 적용.
 
 ### 변경
 - VS Code 확장의 `@azure/msal-node` override 를 지웠다. `@azure/identity` 4.14.1 이 msal-node 7 을 직접 요구하므로 override 없이 7.2.0 이 들어오고 `npm audit` 은 0건이다. `minimatch`(vsce·ESLint 가 아직 취약한 10.x 를 요구), 문서 사이트의 `vite`(VitePress 1.6.4 가 vite 5 를 고정), 플레이그라운드의 `dompurify`(monaco 0.57 이 3.4.15 를 고정) override 는 그대로 둔다.
 
 ### 수정
 - 린터가 `stdlib/utils` 처럼 가져온 함수를 그대로 내보내는 모듈에서 그 가져오기를 "사용되지 않습니다" 로 보고하던 문제. 최상위에 가져오기와 정의(대입·선언·클래스)만 있는 파일은 라이브러리 모듈로 보고 `unused-import` 를 알리지 않는다. 실행 문장이 하나라도 있으면 전처럼 알린다. `stdlib/collections` 의 `Queue_비우기`·`Stack_비우기`·`Deque_비우기` 는 쓰지 않는 매개변수에 `_` 를 붙였다. 이제 `kingsejong lint stdlib/*.ksj` 의 경고가 0개다.
+- 웹 플레이그라운드 보안 및 버그 수정: 예제 목록 렌더링의 `innerHTML` DOM XSS 취약점 및 `<=` HTML 깨짐 제거(`textContent` DOM 생성으로 전환), 실행 간 전역 환경 상태 누수 방지(`reset()` 격리), 초기 로딩 중 버튼 클릭 레이스 컨디션 수정, 예제 문자열의 미이스케이프 줄바꿈(`\n`) 수정, 외부 링크 `rel="noopener noreferrer"` 추가.
 
 ## [v0.8.0] - 2026-11-06
 

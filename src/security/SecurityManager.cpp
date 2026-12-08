@@ -129,6 +129,15 @@ std::string SecurityManager::normalizePath(const std::string& path)
 
         fs::path p(path);
 
+#ifdef KINGSEJONG_WASM
+        // 브라우저 WASM(-s FILESYSTEM=0)에서는 getcwd/stat64 같은 파일시스템 syscall 호출 시
+        // 런타임이 즉시 abort 하므로 순수 어휘적 경로 정규화만 수행한다.
+        if (p.is_relative())
+        {
+            p = fs::path("/") / p;
+        }
+        p = p.lexically_normal();
+#else
         // 상대 경로를 절대 경로로 변환
         if (p.is_relative())
         {
@@ -141,6 +150,7 @@ std::string SecurityManager::normalizePath(const std::string& path)
         std::error_code ec;
         fs::path canonical = fs::weakly_canonical(p, ec);
         p = ec ? p.lexically_normal() : canonical;
+#endif
 
         // 문자열로 변환. Windows 에서도 구분자를 / 로 통일해야 접두 비교(pathStartsWith)가
         // 화이트리스트·블랙리스트와 같은 모양으로 맞는다.

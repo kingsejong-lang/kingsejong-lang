@@ -7,6 +7,18 @@
 
 ## [Unreleased]
 
+## [v0.9.1] - 2026-12-08
+
+v0.9.0 의 WebAssembly 플레이그라운드 예외 처리 및 샌드박스 경로 정규화 결함을 수정한 패치 릴리스입니다.
+
+### 추가
+- 실제 Emscripten WASM 산출물(`kingsejong.js`·`kingsejong.wasm`·`schema.json`)을 Web VM 컨텍스트(`-s ENVIRONMENT=web`)에서 로드해 전체 18개 플레이그라운드 예제(AST==VM), 예외 복구, `SANDBOX` 차단을 검증하는 E2E 스크립트(`scripts/test-wasm.mjs`) 및 PR CI(`WASM & Web Playground`)·GitHub Pages 배포 게이트 통합.
+
+### 수정
+- **Emscripten WASM C++ 예외 처리 활성화**: `CMakeLists.txt` 의 `kingsejong_wasm_lib` 와 `kingsejong_wasm` 컴파일·링크 양쪽에 `-fexceptions` 를 적용해, 평가기의 `반환`·`중단`/`계속`·`시도/오류` 및 런타임 오류 발생 시 브라우저 WASM 모듈이 중단되던 문제를 해결(한국어 워크플로우의 서술어·관형절 필터·사용자 절차 `~하려면:` 및 `.ksj` 함수·클로저·배열 파이프라인·예외 예제 전면 정상화).
+- **WASM `FILESYSTEM=0` 환경 `SecurityManager` 중단 수정**: `src/security/SecurityManager.cpp` 의 `normalizePath()` 에서 `#ifdef KINGSEJONG_WASM` 분기는 `getcwd`/`stat64` syscall 없이 순수 어휘적 정규화(`lexically_normal()`)만 수행하도록 수정해, 브라우저에서 `파일_읽기(...)` 호출 시 런타임 abort 대신 정상 보안 거부 오류를 반환하도록 보완.
+- **웹 플레이그라운드 워크플로우 UX 개선**: `AMBIGUITY_ERROR`/`UNKNOWN_VERB_ERROR` 발생 시 Layer 2 중의성 재작성 후보 카드(원클릭 적용) 및 오타 교정 팁을 자동 표시하고, 기본 스타터 상태에서 모드 전환 시 해당 모드의 기본 예제로 자연스럽게 전환.
+
 ## [v0.9.0] - 2026-12-07
 
 v0.8.0 과 100% 하위 호환됩니다.

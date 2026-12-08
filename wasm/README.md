@@ -110,7 +110,7 @@ createKingSejong().then(module => {
 
     // 버전 확인
     console.log(interpreter.version());
-    // => "KingSejong v0.9.0 (WebAssembly)" (CMakeLists.txt 의 버전)
+    // => "KingSejong v0.9.1 (WebAssembly)" (CMakeLists.txt 의 버전)
 
     // 코드 실행 (AST 평가기 / 바이트코드 VM)
     const result = interpreter.evaluate(`
@@ -186,7 +186,7 @@ KingSejong 코드를 바이트코드로 컴파일한 뒤 바이트코드 VM으�
 인터프리터 환경을 초기화합니다. 모든 변수가 삭제되고 내장 함수만 남습니다.
 
 #### `version(): string`
-KingSejong 버전 정보를 반환합니다. (`"KingSejong v0.9.0 (WebAssembly)"`)
+KingSejong 버전 정보를 반환합니다. (`"KingSejong v0.9.1 (WebAssembly)"`)
 
 ## 🔧 빌드 설정
 

@@ -351,6 +351,21 @@ function runCode() {
 
         if (result.startsWith('ERROR: ')) {
             appendOutput(result, 'error');
+            if (
+                currentMode === 'workflow' &&
+                typeof interpreter.compileWorkflow === 'function' &&
+                (result.includes('[AMBIGUITY_ERROR]') || result.includes('[UNKNOWN_VERB_ERROR]'))
+            ) {
+                try {
+                    const report = JSON.parse(interpreter.compileWorkflow(code, workflowSchemaJson));
+                    renderWorkflowCompileReport(report);
+                    if (result.includes('[UNKNOWN_VERB_ERROR]')) {
+                        appendOutput('💡 팁: 상단의 "🔧 오타 교정" 버튼으로 안전한 동사 오타를 자동 수정할 수 있습니다.', 'info');
+                    }
+                } catch (compileErr) {
+                    console.warn('Auto workflow diagnostics failed:', compileErr);
+                }
+            }
         } else if (result === '') {
             appendOutput('(실행 완료 - 반환값 없음)', 'info');
         } else {
@@ -784,7 +799,10 @@ function loadExample(example) {
 
     syncModeUi(example.mode === 'workflow' ? 'workflow' : 'ksj');
     editor.setValue(example.code);
-    clearOutput(`예제 '${example.title}' 이(가) 로드되었습니다. 실행(Ctrl+Enter)을 눌러보세요.`);
+    const loadMessage = example.hint
+        ? `예제 '${example.title}' 이(가) 로드되었습니다.\n${example.hint}`
+        : `예제 '${example.title}' 이(가) 로드되었습니다. 실행(Ctrl+Enter)을 눌러보세요.`;
+    clearOutput(loadMessage);
     closeExamplesModal();
 }
 
@@ -819,7 +837,21 @@ function setupEventListeners() {
     elements.closeModal.addEventListener('click', closeExamplesModal);
 
     elements.modeSelect.addEventListener('change', (e) => {
-        syncModeUi(e.target.value);
+        const nextMode = e.target.value === 'workflow' ? 'workflow' : 'ksj';
+        const defaultKsj = examples.find((ex) => ex.mode === 'ksj');
+        const defaultWorkflow = examples.find((ex) => ex.mode === 'workflow');
+        const currentValue = editor ? editor.getValue() : '';
+
+        syncModeUi(nextMode);
+
+        // 기본 스타터 코드가 그대로 남아 있는 상태에서 모드를 전환하면 해당 모드의 기본 예제로 자연스럽게 전환한다
+        if (nextMode === 'workflow' && defaultKsj && defaultWorkflow && currentValue === defaultKsj.code) {
+            editor.setValue(defaultWorkflow.code);
+            clearOutput(`한국어 워크플로우(.md) 모드로 전환하고 기본 예제 '${defaultWorkflow.title}'을(를) 불러왔습니다.`);
+        } else if (nextMode === 'ksj' && defaultKsj && defaultWorkflow && currentValue === defaultWorkflow.code) {
+            editor.setValue(defaultKsj.code);
+            clearOutput(`KingSejong(.ksj) 모드로 전환하고 기본 예제 '${defaultKsj.title}'을(를) 불러왔습니다.`);
+        }
     });
 
     elements.engineSelect.addEventListener('change', (e) => {

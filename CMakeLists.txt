@@ -380,6 +380,9 @@ if(EMSCRIPTEN)
     )
     target_link_libraries(kingsejong_wasm_lib PUBLIC nlohmann_json::nlohmann_json)
     target_compile_definitions(kingsejong_wasm_lib PUBLIC KINGSEJONG_WASM=1 KINGSEJONG_VERSION="${PROJECT_VERSION}")
+    # KingSejong 평가기(반환·중단·계속·시도/오류)와 런타임 오류가 C++ 예외를 사용하므로
+    # 컴파일과 링크 양쪽 모두에 Emscripten C++ 예외 처리를 활성화해야 한다.
+    target_compile_options(kingsejong_wasm_lib PUBLIC -fexceptions)
 
     # WASM 바인딩 타겟
     add_executable(kingsejong_wasm
@@ -393,6 +396,8 @@ if(EMSCRIPTEN)
     )
 
     target_link_libraries(kingsejong_wasm PRIVATE kingsejong_wasm_lib)
+    target_compile_options(kingsejong_wasm PRIVATE -fexceptions)
+    target_link_options(kingsejong_wasm PRIVATE -fexceptions)
 
     # Emscripten 링커 플래그
     set_target_properties(kingsejong_wasm PROPERTIES

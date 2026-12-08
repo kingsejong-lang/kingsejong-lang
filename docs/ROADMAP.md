@@ -2,8 +2,8 @@
 
 > **비전**: 한국어로 누구나 쉽게 프로그래밍할 수 있는 세상
 
-**최종 업데이트**: 2026-12-07
-**현재 버전**: v0.9.0 (다음 버전의 변경 사항은 [CHANGELOG.md](../CHANGELOG.md) 의 Unreleased 에 쌓인다)
+**최종 업데이트**: 2026-12-08
+**현재 버전**: v0.9.1 (다음 버전의 변경 사항은 [CHANGELOG.md](../CHANGELOG.md) 의 Unreleased 에 쌓인다)
 **중요 문서**: [작업 플랜](./WORK_PLAN.md) | [설계 철학](./design/LANGUAGE_DESIGN_PHILOSOPHY.md) | [언어 레퍼런스](./LANGUAGE_REFERENCE.md)
 
 ---
@@ -148,6 +148,17 @@
 
 ---
 
+## v0.9.1 패치 릴리스
+
+**릴리스 날짜**: 2026-12-08
+**호환성**: v0.9.0 / v0.8.0 과 100% 하위 호환
+
+- ✅ **Emscripten WASM 예외 처리 및 샌드박스 수정**: `CMakeLists.txt` 의 Emscripten 빌드에 `-fexceptions` 를 활성화하고 `KINGSEJONG_WASM` 경로 정규화를 순수 어휘적 방식으로 보완해 브라우저 플레이그라운드의 워크플로우·함수·예외 실행 및 `SANDBOX` 파일 차단 안정화
+- ✅ **WASM E2E 자동 검증 게이트**: `scripts/test-wasm.mjs` 를 PR CI(`WASM & Web Playground`)와 GitHub Pages 배포 워크플로우에 통합해 전체 18개 플레이그라운드 예제(AST==VM) 및 예외 복구·샌드박스 차단을 배포 전 자동 검증
+- ✅ **GitHub 릴리스**: https://github.com/kingsejong-lang/kingsejong-lang/releases/tag/v0.9.1
+
+---
+
 ## 📋 단기 계획
 
 ### 코드 품질 도구
@@ -254,6 +265,7 @@
 2026-11-03   v0.7.0 릴리스 (반복 제어, 언어 의미 정리) ✅
 2026-11-06   v0.8.0 릴리스 (libc 수준 stdlib 를 KingSejong 코드로, 그 과정에서 찾은 언어 결함 수정) ✅
 2026-12-07   v0.9.0 릴리스 (한국어 절차문 워크플로우 IR Phase 1–4, fmt --fix, v0.9.0 WASM 플레이그라운드 업그레이드) ✅
+2026-12-08   v0.9.1 패치 릴리스 (Emscripten `-fexceptions`, WASM `FILESYSTEM=0` 경로 정규화, WASM E2E CI 게이트) ✅
 
 [예정]
 미정         v0.10.0 - 안정화·문서 완성, stdlib 확장, 네이티브 확장 모듈 API

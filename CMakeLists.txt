@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(KingSejong VERSION 0.9.0 LANGUAGES CXX)
+project(KingSejong VERSION 0.9.1 LANGUAGES CXX)
 
 # C++23 표준 사용
 set(CMAKE_CXX_STANDARD 23)

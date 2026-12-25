@@ -15,6 +15,8 @@ status 줄이 기대값과 견준 상태를 말해 준다. 나아진 결과도 �
 
 종료 코드: 골든과 다르거나, 코퍼스의 종류가 expected_outcome 과 다르거나, 평가기와 --vm 의
 결과가 다르면 1. --update 는 골든을 쓰고 0. 실행 파일이나 입력 파일이 없으면 2.
+명령이 신호로 끝나거나, 시간 안에 끝나지 않거나, sanitizer 보고를 남기면 --update 여도 골든을
+쓰지 않고 1. 골든에는 run: fail 만 남아, 전에도 실패하던 문서가 죽게 바뀐 것을 알 수 없다.
 """
 from __future__ import annotations
 
@@ -37,6 +39,7 @@ STATUSES = ("pass", "correct-reject", "wrong-accept-silent", "wrong-accept-fail"
 
 ANSI_COLOR = re.compile(r"\x1b\[[0-9;]*m")
 ERROR_KIND = re.compile(r"COMPILE_ERROR|UNKNOWN_VERB_ERROR|AMBIGUITY_ERROR")
+SANITIZER_REPORT = re.compile(r"ERROR: AddressSanitizer|runtime error: ")
 
 # 실행 시간은 --max-time 이 막는다. 이 값은 컴파일러가 멈추지 않을 때를 위한 것이다
 PROCESS_TIMEOUT_SECONDS = 60
@@ -65,6 +68,10 @@ class Observation(NamedTuple):
     stdout: str = "skip\n"
 
 
+class AbnormalExit(Exception):
+    """명령이 정상적으로 끝나지 않았다. 골든과 비교할 결과가 없다."""
+
+
 class Workflow:
     """`kingsejong workflow` 를 문서마다 빈 임시 폴더에서 돌린다."""
 
@@ -75,17 +82,26 @@ class Workflow:
     def _run(self, source: str, *flags: str) -> tuple[int, str, str]:
         with tempfile.TemporaryDirectory(prefix="ksj_golden_") as folder:
             Path(folder, "w.md").write_bytes(source.encode("utf-8"))
-            proc = subprocess.run(
-                [*self._command, *flags, "w.md"],
-                cwd=folder,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=PROCESS_TIMEOUT_SECONDS,
-            )
-        return proc.returncode, proc.stdout, ANSI_COLOR.sub("", proc.stderr)
+            try:
+                proc = subprocess.run(
+                    [*self._command, *flags, "w.md"],
+                    cwd=folder,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=PROCESS_TIMEOUT_SECONDS,
+                )
+            except subprocess.TimeoutExpired:
+                raise AbnormalExit(f"{PROCESS_TIMEOUT_SECONDS}초 안에 끝나지 않음") from None
+        stderr = ANSI_COLOR.sub("", proc.stderr)
+        # 신호로 죽으면 파이썬은 음수를, 셸과 Windows 는 128 이상을 돌려준다
+        if proc.returncode < 0 or proc.returncode >= 128:
+            raise AbnormalExit(f"종료 코드 {proc.returncode}")
+        if found := SANITIZER_REPORT.search(stderr):
+            raise AbnormalExit(found[0].rstrip(": "))
+        return proc.returncode, proc.stdout, stderr
 
     def observe(self, case: Case) -> Observation:
         code, ksj, stderr = self._run(case.source, "--emit-ksj")
@@ -199,13 +215,15 @@ def main() -> int:
     compiled = run_ok = 0
     mismatched: list[str] = []
     vm_differs: list[str] = []
+    abnormal = False
 
     for case in cases:
         try:
             seen = workflow.observe(case)
-        except subprocess.TimeoutExpired:
-            print(f"{case.name}: {PROCESS_TIMEOUT_SECONDS}초 안에 끝나지 않았습니다", file=sys.stderr)
-            return 1
+        except AbnormalExit as reason:
+            print(f"비정상 종료: {case.name} ({reason})", file=sys.stderr)
+            abnormal = True
+            continue
         status = None
         if case.group == "corpus":
             compiled += seen.outcome == "COMPILED"
@@ -218,6 +236,9 @@ def main() -> int:
         if seen.vm == "differs":
             vm_differs.append(case.name)
         rendered[case.name] = render(seen, status)
+
+    if abnormal:
+        return 1
 
     changed = sync_golden(rendered, args.update)
 

@@ -14,9 +14,11 @@ status 줄이 기대값과 견준 상태를 말해 준다. 나아진 결과도 �
     python3 tests/korean_ir/verify_golden.py --interpreter build/bin/kingsejong --update   # 골든 다시 생성
 
 종료 코드: 골든과 다르거나, 코퍼스의 종류가 expected_outcome 과 다르거나, 평가기와 --vm 의
-결과가 다르면 1. --update 는 골든을 쓰고 0. 실행 파일이나 입력 파일이 없으면 2.
-명령이 신호로 끝나거나, 시간 안에 끝나지 않거나, sanitizer 보고를 남기면 --update 여도 골든을
-쓰지 않고 1. 골든에는 run: fail 만 남아, 전에도 실패하던 문서가 죽게 바뀐 것을 알 수 없다.
+결과가 다르면 1. --update 는 골든을 쓰고 0. 실행 파일이나 입력 파일이 없거나 한 묶음 안에서
+문서 ID 가 겹치면 아무것도 실행하지 않고 2.
+명령이 신호로 끝나거나, 시간 안에 끝나지 않거나, sanitizer 보고(누수 포함)를 남기면 --update 여도
+골든을 쓰지 않고 1. 골든에는 run: fail 만 남아, 전에도 실패하던 문서가 죽거나 누수를 내게 바뀐
+것을 알 수 없다.
 """
 from __future__ import annotations
 
@@ -39,7 +41,7 @@ STATUSES = ("pass", "correct-reject", "wrong-accept-silent", "wrong-accept-fail"
 
 ANSI_COLOR = re.compile(r"\x1b\[[0-9;]*m")
 ERROR_KIND = re.compile(r"COMPILE_ERROR|UNKNOWN_VERB_ERROR|AMBIGUITY_ERROR")
-SANITIZER_REPORT = re.compile(r"ERROR: AddressSanitizer|runtime error: ")
+SANITIZER_REPORT = re.compile(r"ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error: ")
 
 # 실행 시간은 --max-time 이 막는다. 이 값은 컴파일러가 멈추지 않을 때를 위한 것이다
 PROCESS_TIMEOUT_SECONDS = 60
@@ -208,8 +210,15 @@ def main() -> int:
             print(f"파일이 없습니다: {path}", file=sys.stderr)
             return 2
 
-    workflow = Workflow(args.interpreter, args.schema)
     cases = load_cases(args.corpus)
+    # 골든은 이름으로 찾으므로 이름이 같은 문서가 둘이면 하나가 말없이 비교에서 빠진다
+    duplicates = [name for name, count in Counter(case.name for case in cases).items() if count > 1]
+    if duplicates:
+        for name in duplicates:
+            print(f"ID 가 겹칩니다: {name}", file=sys.stderr)
+        return 2
+
+    workflow = Workflow(args.interpreter, args.schema)
     rendered: dict[str, str] = {}
     statuses: Counter[str] = Counter()
     compiled = run_ok = 0

@@ -144,6 +144,20 @@ class RunParityTest(unittest.TestCase):
         self.write("a.known", "가짜 이유\n")
         self.assert_fails(self.compare('out("셋\\n")'), "실패 a: 기대 출력과 다름 (표준 출력)")
 
+    def test_known_difference_needs_one_engine_to_be_right(self) -> None:
+        self.write("a.known", "가짜 이유\n")
+        self.assert_passes(self.compare('out("하나\\n" if vm else "둘\\n")'),
+                           "프로그램 1: 같음 0, 알려진 차이 1, 실패 0")
+        result = self.compare('out("둘\\n" if vm else "셋\\n")')
+        self.assert_fails(result, "실패 a: 두 실행기 모두 기대 출력과 다름")
+        for text in ("하나", "둘", "셋"):
+            self.assertIn(text, result[1])
+        # 표준 오류만 다르고 표준 출력은 똑같이 틀린 경우
+        result = self.compare('out("셋\\n"); err("a.ksj:1:2\\n" if vm else "a.ksj:1:3\\n")')
+        self.assert_fails(result, "실패 a: 두 실행기 모두 기대 출력과 다름")
+        for text in ("하나", "셋", "a.ksj:1:2", "a.ksj:1:3"):
+            self.assertIn(text, result[1])
+
     def test_known_file_needs_a_reason(self) -> None:
         self.write("a.known", " \n")
         self.assert_fails(self.compare('out("둘\\n" if vm else "하나\\n")'), "실패 a: a.known 에 이유가 없음")
@@ -151,6 +165,16 @@ class RunParityTest(unittest.TestCase):
     def test_out_file_is_required(self) -> None:
         (self.programs / "a.out").unlink()
         self.assert_fails(self.compare('out("하나\\n")'), "실패 a: a.out 이 없음")
+
+    def test_file_without_program_fails(self) -> None:
+        self.write("modules/m.out", "")
+        self.assert_passes(self.compare('out("하나\\n")'), "프로그램 1: 같음 1, 알려진 차이 0, 실패 0")
+        for suffix in (".out", ".err", ".known"):
+            with self.subTest(suffix=suffix):
+                self.write(f"b{suffix}", "x\n")
+                self.assertEqual(self.compare('out("하나\\n")'),
+                                 (1, "실패 b: b.ksj 가 없음\n프로그램 2: 같음 1, 알려진 차이 0, 실패 1\n"))
+                (self.programs / f"b{suffix}").unlink()
 
     # --- 비정상 종료, sanitizer 보고, 시간 초과는 .known 이 있어도 실패다 ---
 
@@ -216,6 +240,15 @@ class RunParityTest(unittest.TestCase):
                 code = run_parity.main(["--interpreter", str(interpreter), "--programs", str(programs)])
                 self.assertEqual(code, 2)
                 self.assertIn("없습니다", printed.getvalue())
+
+    @unittest.skipIf(os.name == "nt", "Windows 에는 실행 권한이 따로 없다")
+    def test_interpreter_without_execute_permission_returns_two(self) -> None:
+        plain = self.root / "plain"
+        plain.write_text("#!/bin/sh\n", encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as printed:
+            code = run_parity.main(["--interpreter", str(plain), "--programs", str(self.programs)])
+        self.assertEqual(code, 2)
+        self.assertIn("실행 권한이 없습니다", printed.getvalue())
 
 
 if __name__ == "__main__":

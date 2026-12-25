@@ -1,215 +1,197 @@
 #!/usr/bin/env python3
-"""성능 회귀 테스트 스크립트
+"""두 실행 파일의 속도를 같은 컴퓨터에서 번갈아 재고, 느려졌으면 실패한다.
 
-CI에서 성능 회귀를 감지하기 위한 자동화된 벤치마크 테스트.
-각 벤치마크의 실행 시간이 임계값을 초과하면 실패합니다.
+    python3 benchmarks/regression_test.py --base <기준 실행 파일> --head <바뀐 실행 파일>
+
+benchmarks/regression/*.ksj 를 평가기와 --vm 으로 실행해 CPU 시간의 중앙값을 비교한다. 이름이
+이름.ast.ksj 면 평가기만, 이름.vm.ksj 면 VM 만 잰다. 변경 쪽의 종료 코드가 0 이 아니거나 출력이
+기준과 달라도 실패다.
+
+종료 코드: 0 모두 통과, 1 느려지거나 실패한 항목이 있음, 2 비교하지 못함(인자, 프로그램, 기준 실행 파일)
 """
+from __future__ import annotations
 
+import argparse
+import os
+import signal
+import statistics
 import subprocess
 import sys
-import os
-import time
-import json
+import tempfile
+import threading
+import unicodedata
 from pathlib import Path
+from typing import NamedTuple
 
-# 성능 임계값 (초) - 이 값을 초과하면 회귀로 판단
-# 20% 마진을 포함한 값
-THRESHOLDS = {
-    'arithmetic': 0.1,       # 기준: 0.043s, 임계: 0.1s
-    'loop_intensive': 0.1,   # 기준: 0.051s, 임계: 0.1s
-    'fibonacci_15': 0.5,     # fibonacci(15) - 더 작은 값으로 CI용
-    'array_ops': 0.15,       # 배열 조작 벤치마크
-    'memory_test': 0.2,      # 메모리 사용량 벤치마크
-}
-
-# 각 벤치마크 실행 횟수
-NUM_RUNS = 3
+ENGINES = {"ast": ("평가기", []), "vm": ("vm", ["--vm"])}
+TIMEOUT = 60.0  # 실행 한 번의 벽시계 제한(초). 프로그램은 0.2초 안팎이므로 멈춘 실행 파일만 걸린다.
 
 
-def get_project_root():
-    """프로젝트 루트 디렉토리 반환"""
-    return Path(__file__).parent.parent
+class Run(NamedTuple):
+    code: int | None  # 제한 시간을 넘겨 멈췄으면 None
+    output: bytes
+    seconds: float
 
 
-def get_interpreter_path():
-    """인터프리터 경로 반환"""
-    project_root = get_project_root()
-    interpreter = project_root / 'build' / 'bin' / 'kingsejong'
-
-    if not interpreter.exists():
-        print(f"오류: 인터프리터를 찾을 수 없음: {interpreter}")
-        print("먼저 프로젝트를 빌드하세요: mkdir build && cd build && cmake .. && make")
-        sys.exit(1)
-
-    return str(interpreter)
+class Verdict(NamedTuple):
+    status: str  # 통과, 실패, 건너뜀
+    detail: str
+    ratio: float | None = None
 
 
-def run_benchmark(interpreter, script_path, timeout=30):
-    """단일 벤치마크 실행 및 시간 측정"""
-    start_time = time.time()
+def run(command: list[str]) -> Run:
+    """한 번 실행하고 그 프로세스가 쓴 사용자+시스템 CPU 시간을 잰다."""
+    # 파이프로 받으면 손자 프로세스가 붙잡고 있을 때 읽기가 끝나지 않으므로 파일로 받는다
+    with tempfile.TemporaryFile() as output:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.DEVNULL)
+        stopped = threading.Event()
 
-    try:
-        result = subprocess.run(
-            [interpreter, script_path],
-            capture_output=True,
-            text=True,
-            timeout=timeout
-        )
+        def stop() -> None:
+            stopped.set()
+            os.kill(process.pid, signal.SIGKILL)  # Popen.kill() 은 끝난 자식을 먼저 거둬 wait4 를 실패하게 할 수 있다
 
-        elapsed = time.time() - start_time
-
-        if result.returncode != 0:
-            return None, f"실행 실패: {result.stderr}"
-
-        return elapsed, None
-
-    except subprocess.TimeoutExpired:
-        return None, f"타임아웃 ({timeout}초)"
-    except Exception as e:
-        return None, str(e)
+        timer = threading.Timer(TIMEOUT, stop)
+        timer.start()
+        _, status, usage = os.wait4(process.pid, 0)
+        timer.cancel()
+        # wait4 로 이미 거뒀다는 것을 Popen 에 알린다
+        process.returncode = os.waitstatus_to_exitcode(status)
+        output.seek(0)
+        code = None if stopped.is_set() else process.returncode
+        return Run(code, output.read(), usage.ru_utime + usage.ru_stime)
 
 
-def run_benchmark_suite(interpreter, benchmarks_dir):
-    """전체 벤치마크 스위트 실행"""
-    results = {}
-
-    for name, threshold in THRESHOLDS.items():
-        # fibonacci_15는 특별한 스크립트 필요
-        if name == 'fibonacci_15':
-            script_path = benchmarks_dir / 'fibonacci_15.ksj'
-            if not script_path.exists():
-                # fibonacci_15.ksj 생성
-                create_fibonacci_15(script_path)
-        else:
-            script_path = benchmarks_dir / f'{name}.ksj'
-
-        if not script_path.exists():
-            print(f"경고: 벤치마크 파일 없음: {script_path}")
-            continue
-
-        times = []
-        errors = []
-
-        print(f"실행 중: {name} ({NUM_RUNS}회)", end=" ", flush=True)
-
-        for i in range(NUM_RUNS):
-            elapsed, error = run_benchmark(interpreter, str(script_path))
-
-            if error:
-                errors.append(error)
-                print("X", end="", flush=True)
-            else:
-                times.append(elapsed)
-                print(".", end="", flush=True)
-
-        print()
-
-        if times:
-            avg_time = sum(times) / len(times)
-            min_time = min(times)
-            max_time = max(times)
-
-            results[name] = {
-                'avg': avg_time,
-                'min': min_time,
-                'max': max_time,
-                'threshold': threshold,
-                'passed': avg_time <= threshold,
-                'runs': len(times)
-            }
-        else:
-            results[name] = {
-                'error': errors[0] if errors else "알 수 없는 오류",
-                'passed': False
-            }
-
-    return results
+def failure(side: str, runs: list[Run]) -> str | None:
+    """한쪽 실행 파일의 실행 가운데 실패한 것이 있으면 그 이유."""
+    for code, _, _ in runs:
+        if code is None:
+            return f"{side} 실행 파일이 {TIMEOUT:g}초 안에 끝나지 않았습니다"
+        if code != 0:
+            return f"{side} 실행 파일이 종료 코드 {code} 로 끝났습니다"
+    return None
 
 
-def create_fibonacci_15(path):
-    """CI용 작은 피보나치 벤치마크 생성"""
-    code = '''// 피보나치 벤치마크 (CI용)
-함수 피보나치(n) {
-    만약 (n <= 1) {
-        반환 n
-    }
-    반환 피보나치(n - 1) + 피보나치(n - 2)
-}
+def measure(base: list[str], head: list[str], runs: int) -> Verdict:
+    """두 명령을 번갈아 runs 번씩 실행해 비율을 구한다. 순서는 매번 뒤집는다."""
+    base_runs: list[Run] = []
+    head_runs: list[Run] = []
+    for i in range(runs):
+        pair = [(base, base_runs), (head, head_runs)]
+        for command, results in pair if i % 2 == 0 else reversed(pair):
+            results.append(run(command))
+        if failure("변경", head_runs):
+            break
 
-정수 결과 = 피보나치(15)
-출력(결과)
-'''
-    with open(path, 'w', encoding='utf-8') as f:
-        f.write(code)
+    # 둘 다 실패하면 변경 쪽의 실패가 먼저다
+    if reason := failure("변경", head_runs):
+        return Verdict("실패", reason)
+    if len({r.output for r in head_runs}) > 1:
+        return Verdict("실패", "변경 실행 파일의 출력이 실행마다 다릅니다")
+    if reason := failure("기준", base_runs):
+        return Verdict("건너뜀", reason)
+    if {r.output for r in base_runs} != {head_runs[0].output}:
+        return Verdict("실패", "두 실행 파일의 출력이 다릅니다")
 
-
-def print_results(results):
-    """결과 출력"""
-    print("\n" + "=" * 60)
-    print("성능 회귀 테스트 결과")
-    print("=" * 60)
-
-    all_passed = True
-
-    for name, data in results.items():
-        if 'error' in data:
-            status = "실패"
-            detail = data['error']
-            all_passed = False
-        elif data['passed']:
-            status = "통과"
-            detail = f"{data['avg']:.3f}s (임계: {data['threshold']}s)"
-        else:
-            status = "회귀"
-            detail = f"{data['avg']:.3f}s > {data['threshold']}s"
-            all_passed = False
-
-        print(f"  {name}: {status}")
-        print(f"    {detail}")
-
-    print("=" * 60)
-
-    return all_passed
+    before = statistics.median(r.seconds for r in base_runs)
+    after = statistics.median(r.seconds for r in head_runs)
+    if before <= 0:
+        return Verdict("실패", "기준 실행 파일의 CPU 시간이 0 이라 비교할 수 없습니다")
+    return Verdict("통과", f"{before * 1000:.1f}ms -> {after * 1000:.1f}ms", after / before)
 
 
-def save_results(results, output_path):
-    """결과를 JSON 파일로 저장"""
-    with open(output_path, 'w', encoding='utf-8') as f:
-        json.dump(results, f, indent=2, ensure_ascii=False)
-    print(f"\n결과 저장됨: {output_path}")
+def compare(base: list[str], head: list[str], runs: int, max_ratio: float) -> Verdict:
+    """선을 넘으면 두 배의 횟수로 한 번만 더 재고, 두 번 모두 넘을 때만 회귀로 본다."""
+    first = measure(base, head, runs)
+    if first.ratio is None or first.ratio <= max_ratio:
+        return first
+    second = measure(base, head, runs * 2)
+    if second.ratio is None:
+        return second
+    status = "실패" if second.ratio > max_ratio else "통과"
+    return Verdict(status, f"{second.detail}  (처음 {first.ratio:.2f}배)", second.ratio)
 
 
-def main():
-    print("=" * 60)
-    print("KingSejong 성능 회귀 테스트")
-    print("=" * 60)
-    print()
+def pad(text: str, width: int) -> str:
+    """한글을 두 칸으로 세어 오른쪽을 채운다."""
+    used = sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+    return text + " " * max(width - used, 1)
 
-    interpreter = get_interpreter_path()
-    benchmarks_dir = Path(__file__).parent
 
-    print(f"인터프리터: {interpreter}")
-    print(f"벤치마크 디렉토리: {benchmarks_dir}")
-    print()
+def find_items(cases: Path) -> list[tuple[str, Path, list[str]]]:
+    """폴더의 *.ksj 를 (항목 이름, 파일, 엔진 플래그) 로 펼친다."""
+    items = []
+    for program in sorted(cases.glob("*.ksj")):
+        name, dot, engine = program.stem.rpartition(".")
+        only = dot and engine in ENGINES
+        for key, (label, flags) in ENGINES.items():
+            if not only or key == engine:
+                items.append((f"{name if only else program.stem} ({label})", program, flags))
+    return items
 
-    # 벤치마크 실행
-    results = run_benchmark_suite(interpreter, benchmarks_dir)
 
-    # 결과 출력
-    all_passed = print_results(results)
+def executable(text: str) -> str:
+    path = os.path.abspath(text)
+    if not (os.path.isfile(path) and os.access(path, os.X_OK)):
+        raise argparse.ArgumentTypeError(f"실행 파일이 없습니다: {text}")
+    return path
 
-    # 결과 저장
-    output_path = benchmarks_dir / 'regression_results.json'
-    save_results(results, output_path)
 
-    # 종료 코드
-    if all_passed:
-        print("\n모든 성능 테스트 통과!")
-        return 0
+def positive(kind):
+    def parse(text: str):
+        value = kind(text)
+        if not 0 < value < float("inf"):  # nan 도 걸린다
+            raise ValueError(text)
+        return value
+    parse.__name__ = kind.__name__
+    return parse
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--base", required=True, type=executable, help="기준 커밋의 실행 파일")
+    ap.add_argument("--head", required=True, type=executable, help="바뀐 실행 파일")
+    ap.add_argument("--cases", type=Path, default=Path(__file__).resolve().parent / "regression",
+                    help="프로그램 폴더 (기본: benchmarks/regression)")
+    ap.add_argument("--max-ratio", type=positive(float), default=1.10,
+                    help="변경/기준 CPU 시간이 이 배율을 넘으면 회귀 (기본: 1.10)")
+    ap.add_argument("--runs", type=positive(int), default=11, help="항목마다 양쪽을 실행하는 횟수 (기본: 11)")
+    args = ap.parse_args(argv)
+
+    if not hasattr(os, "wait4"):
+        print("에러: 이 운영체제에는 자식 프로세스의 CPU 시간을 재는 os.wait4 가 없습니다", file=sys.stderr)
+        return 2
+    items = find_items(args.cases)
+    if not items:
+        print(f"에러: 프로그램이 없습니다: {args.cases}/*.ksj", file=sys.stderr)
+        return 2
+
+    lines: list[str] = []
+
+    def report(line: str, stream=sys.stdout) -> None:
+        print(line, file=stream, flush=True)
+        lines.append(line)
+
+    statuses = []
+    for name, program, flags in items:
+        verdict = compare([args.base, *flags, str(program)], [args.head, *flags, str(program)],
+                          args.runs, args.max_ratio)
+        ratio = "-" if verdict.ratio is None else f"{verdict.ratio:.2f}배"
+        report(f"{pad(verdict.status, 6)}{pad(name, 22)}{pad(ratio, 8)}{verdict.detail}")
+        statuses.append(verdict.status)
+
+    failed, skipped = statuses.count("실패"), statuses.count("건너뜀")
+    if failed:
+        report(f"느려지거나 실패한 항목 {failed}개 (기준 {args.max_ratio:.2f}배)")
+    elif skipped == len(statuses):
+        report("에러: 비교한 항목이 없습니다", sys.stderr)
     else:
-        print("\n성능 회귀 감지됨!")
-        return 1
+        report(f"통과 {len(statuses) - skipped}개, 건너뜀 {skipped}개 (기준 {args.max_ratio:.2f}배)")
+
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write("\n".join(["### 성능 비교", "", "```text", *lines, "```", ""]))
+    return 1 if failed else 2 if skipped == len(statuses) else 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

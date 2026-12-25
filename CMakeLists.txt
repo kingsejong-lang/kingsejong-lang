@@ -269,6 +269,16 @@ if(Python3_Interpreter_FOUND)
                 --interpreter $<TARGET_FILE:kingsejong> --gate ALL
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
+    # 성능 비교 도구(benchmarks/regression_test.py)를 가짜 실행 파일로 검사한다. CPU 시간을 재므로
+    # 다른 테스트와 함께 돌리지 않는다. Windows 에는 도구가 쓰는 os.wait4 가 없다.
+    if(NOT WIN32)
+        add_test(
+            NAME perf-gate
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/cli/perf_gate_test.py
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        )
+        set_tests_properties(perf-gate PROPERTIES RUN_SERIAL TRUE)
+    endif()
 endif()
 
 # 스크립트 이름 뒤의 인자와 -- 뒤의 인자가 명령줄_인자() 로 넘어가는지 실제 바이너리로 본다

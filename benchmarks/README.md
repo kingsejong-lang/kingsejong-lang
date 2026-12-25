@@ -67,14 +67,14 @@ python3 run_benchmarks.py --runs 10
 python3 run_benchmarks.py --output results.txt
 
 # 모든 옵션
-python3 run_benchmarks.py --interpreter ../build/kingsejong --runs 10 --output results.txt
+python3 run_benchmarks.py --interpreter ../build/bin/kingsejong --runs 10 --output results.txt
 ```
 
 ## 출력 예시
 
 ```
 🚀 KingSejong 벤치마크 실행
-   인터프리터: ../build/kingsejong
+   인터프리터: ../build/bin/kingsejong
    실행 횟수: 5
    벤치마크 개수: 4
 
@@ -126,7 +126,7 @@ loop_intensive       0.2134       0.2120       0.2156
 ```
 KingSejong 벤치마크 결과
 ============================================================
-인터프리터: ../build/kingsejong
+인터프리터: ../build/bin/kingsejong
 실행 횟수: 5
 
 arithmetic:
@@ -146,37 +146,37 @@ fibonacci:
 ...
 ```
 
-## Tree-walking vs Bytecode 비교
+## 성능 회귀 검사
 
-향후 바이트코드 컴파일러가 완성되면 두 방식의 성능을 비교할 수 있습니다:
+`regression_test.py` 는 두 실행 파일을 같은 컴퓨터에서 번갈아 실행해 느려졌는지 판정합니다. 기준 커밋을 따로 빌드해 `--base` 로 넘깁니다.
 
 ```bash
-# Tree-walking 인터프리터
-python3 run_benchmarks.py --interpreter ../build/kingsejong --output tree_walking.txt
+# 저장소 루트에서
+git worktree add --detach /tmp/ksj-base main
+cmake -S /tmp/ksj-base -B /tmp/ksj-base/build -DCMAKE_BUILD_TYPE=Release
+cmake --build /tmp/ksj-base/build --target kingsejong
+cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --target kingsejong
 
-# 바이트코드 컴파일러 (향후)
-python3 run_benchmarks.py --interpreter ../build/kingsejong_bytecode --output bytecode.txt
-
-# 결과 비교
-python3 compare_results.py tree_walking.txt bytecode.txt
+python3 benchmarks/regression_test.py --base /tmp/ksj-base/build/bin/kingsejong --head build/bin/kingsejong
 ```
 
-**예상 결과**:
-- 산술 연산: 바이트코드 1.5-2배 빠름
-- 함수 호출: 바이트코드 2-3배 빠름
-- 배열 조작: 바이트코드 1.2-1.5배 빠름
-- 반복문: 바이트코드 2-2.5배 빠름
+```
+통과  loop (평가기)         0.99배  112.9ms -> 111.5ms
+실패  loop (vm)             1.27배  161.3ms -> 204.9ms  (처음 1.25배)
+느려지거나 실패한 항목 1개 (기준 1.10배)
+```
+
+- **재는 것**: 프로세스가 쓴 CPU 시간(사용자+시스템)의 중앙값입니다. 다른 프로세스에 밀려 기다린 시간은 세지 않습니다.
+- **판정**: 변경/기준 비율이 `--max-ratio`(기본 1.10)를 넘으면 `--runs`(기본 11)의 두 배로 한 번 더 재고, 두 번 모두 넘으면 실패입니다. 처음 비율은 줄 끝에 남습니다.
+- **실패하는 다른 경우**: 변경 쪽이 한 번이라도 0 이 아닌 코드로 끝나거나, 출력이 실행마다 또는 기준과 다릅니다. 기준 쪽만 실행하지 못한 프로그램(새 문법 등)은 `건너뜀` 입니다.
+- **종료 코드**: 0 모두 통과, 1 실패한 항목이 있음, 2 비교하지 못함(인자, 프로그램, 기준 실행 파일이 잘못됨).
+- **지원하지 않는 곳**: `os.wait4` 가 없는 Windows 에서는 2 로 끝납니다.
+
+프로그램은 `benchmarks/regression/*.ksj` 이며 `--cases` 로 다른 폴더를 줄 수 있습니다. 새 프로그램은 답을 `출력` 하고 CPU 시간이 60–200ms 가 되게 반복 횟수를 정합니다. 더 짧으면 잡음과 회귀가 갈리지 않습니다. 보통은 평가기와 `--vm` 으로 모두 실행하고, 두 엔진의 속도 차이가 크면 `이름.ast.ksj`(평가기만)와 `이름.vm.ksj`(VM 만)로 나눕니다.
 
 ## CI 통합
 
-GitHub Actions에서 자동으로 벤치마크를 실행하여 성능 회귀를 감지할 수 있습니다:
-
-```yaml
-- name: Run Benchmarks
-  run: |
-    cd benchmarks
-    python3 run_benchmarks.py --runs 3
-```
+GitHub Actions 의 `performance` 잡이 기준 커밋(PR 은 대상 브랜치와의 공통 조상, push 는 바로 앞 커밋)과 바뀐 커밋을 빌드해 위의 검사를 실행합니다. 결과 표는 잡 요약에 남습니다. 의도한 성능 저하라면 PR 본문에 이유와 비율을 적습니다.
 
 ## 새 벤치마크 추가
 

@@ -6,6 +6,7 @@
  */
 
 #include "formatter/Formatter.h"
+#include "formatter/CommentWeaver.h"
 #include "formatter/FormatterConfig.h"
 #include "config/ConfigLoader.h"
 #include "ast/Visitor.h"
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <charconv>
 #include <sstream>
+#include <tuple>
 
 namespace kingsejong {
 namespace formatter {
@@ -154,6 +156,12 @@ std::string accessName(AccessModifier access)
     return access == AccessModifier::PRIVATE ? "비공개" : "공개";
 }
 
+/// 닫히지 않은 블록 주석. 없으면 nullptr (파일 끝까지 이어지므로 마지막 주석일 수밖에 없다)
+const SourceComment* unclosedComment(const std::vector<SourceComment>& comments)
+{
+    return !comments.empty() && !comments.back().closed ? &comments.back() : nullptr;
+}
+
 } // namespace
 
 // ============================================================================
@@ -170,9 +178,7 @@ std::string Formatter::format(const Program* program)
     unsupported_.clear();
     hasSource_ = false;
     sourceLines_.clear();
-    comments_.clear();
-    nextComment_ = 0;
-    pendingTrailing_.clear();
+    blankLines_.clear();
     atBlockStart_ = true;
 
     const auto& statements = program->statements();
@@ -194,36 +200,50 @@ std::string Formatter::format(const Program* program, const std::string& source)
 {
     if (!program) return "";
 
+    unsupported_.clear();
+    const ScannedSource scan = scanSource(source);
+    if (unclosedComment(scan.comments))
+    {
+        return source;
+    }
+
+    // 주석을 뺀 원본으로 코드를 쓰고, 다 쓴 뒤에 주석을 끼운다. 토큰의 위치는 원본과 같으므로 AST 를 그대로 쓴다
     output_.str("");
     output_.clear();
     currentIndent_ = 0;
-    unsupported_.clear();
     hasSource_ = true;
+    blankLines_.clear();
     sourceLines_.clear();
     {
-        std::istringstream in(source);
+        std::istringstream in(scan.code);
         std::string line;
-        while (std::getline(in, line))
+        auto skipped = scan.skippedLines.begin();
+        for (size_t i = 0; std::getline(in, line); ++i)
         {
             if (!line.empty() && line.back() == '\r')
             {
                 line.pop_back();
             }
             sourceLines_.push_back(line);
+            blankLines_.push_back(scan.blankLines[i]);
+            // 구문 트리의 줄 번호로 찾을 수 있게 렉서가 건너뛴 줄 번호의 자리를 채운다
+            for (; skipped != scan.skippedLines.end() &&
+                   static_cast<size_t>(*skipped) == sourceLines_.size() + 1; ++skipped)
+            {
+                sourceLines_.emplace_back();
+                blankLines_.push_back(false);
+            }
         }
     }
-    comments_ = extractComments(source);
-    nextComment_ = 0;
-    pendingTrailing_.clear();
     atBlockStart_ = true;
 
     for (const auto& stmt : program->statements())
     {
         formatStatement(stmt.get());
     }
-    flushCommentsBefore(static_cast<int>(sourceLines_.size()) + 1);
 
-    return output_.str();
+    std::string indentUnit = options_.useSpaces ? std::string(options_.indentSize, ' ') : "\t";
+    return weaveComments(scan, output_.str(), indentUnit);
 }
 
 // ============================================================================
@@ -232,110 +252,26 @@ std::string Formatter::format(const Program* program, const std::string& source)
 
 std::vector<SourceComment> Formatter::extractComments(const std::string& source)
 {
-    std::vector<SourceComment> comments;
-    int line = 1;
-    bool codeOnLine = false;
-    char quote = 0;  // 문자열 안이면 여는 따옴표
-    for (size_t i = 0; i < source.size(); ++i)
-    {
-        char c = source[i];
-        if (c == '\n')
-        {
-            ++line;
-            codeOnLine = false;
-            continue;  // 렉서처럼 줄이 바뀌어도 문자열은 이어진다
-        }
-        if (quote)
-        {
-            if (c == '\\' && i + 1 < source.size() && source[i + 1] != '\n')
-            {
-                ++i;
-            }
-            else if (c == quote)
-            {
-                quote = 0;
-            }
-            continue;
-        }
-        if (c == '"' || c == '\'')
-        {
-            quote = c;
-            codeOnLine = true;
-            continue;
-        }
-        // 렉서는 '#' 과 '//' 를 둘 다 한 줄 주석으로 건너뛴다
-        if (c == '#' || (c == '/' && i + 1 < source.size() && source[i + 1] == '/'))
-        {
-            size_t end = source.find('\n', i);
-            std::string text = source.substr(i, end == std::string::npos ? std::string::npos : end - i);
-            while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r'))
-            {
-                text.pop_back();
-            }
-            comments.push_back({line, text, codeOnLine});
-            if (end == std::string::npos)
-            {
-                break;
-            }
-            i = end - 1;  // 다음 반복에서 '\n' 을 처리한다
-            continue;
-        }
-        if (c != ' ' && c != '\t' && c != '\r')
-        {
-            codeOnLine = true;
-        }
-    }
-    return comments;
+    return scanSource(source).comments;
 }
 
 bool Formatter::sourceLineBlank(int line) const
 {
-    if (line < 1 || line > static_cast<int>(sourceLines_.size()))
-    {
-        return false;
-    }
-    const std::string& text = sourceLines_[static_cast<size_t>(line - 1)];
-    return text.find_first_not_of(" \t") == std::string::npos;
-}
-
-void Formatter::flushCommentsBefore(int line)
-{
-    while (nextComment_ < comments_.size() && comments_[nextComment_].line < line)
-    {
-        const auto& comment = comments_[nextComment_];
-        if (!comment.trailing && !atBlockStart_ && sourceLineBlank(comment.line - 1))
-        {
-            writeLine();
-        }
-        writeIndent();
-        writeLine(comment.text);
-        ++nextComment_;
-    }
+    return line >= 1 && line <= static_cast<int>(blankLines_.size()) && blankLines_[static_cast<size_t>(line - 1)];
 }
 
 void Formatter::beginStatement(int line)
 {
-    if (!hasSource_ || line <= 0)
-    {
-        return;
-    }
-    // 주석 묶음 앞의 빈 줄과, 주석(또는 앞 문장)과 이 문장 사이의 빈 줄을 하나씩 남긴다
-    flushCommentsBefore(line);
-    if (!atBlockStart_ && sourceLineBlank(line - 1))
+    // 앞 문장(또는 주석)과 이 문장 사이의 빈 줄을 하나 남긴다
+    if (hasSource_ && !atBlockStart_ && sourceLineBlank(line - 1))
     {
         writeLine();
-    }
-    if (nextComment_ < comments_.size() && comments_[nextComment_].line == line &&
-        comments_[nextComment_].trailing)
-    {
-        pendingTrailing_ = comments_[nextComment_].text;
-        ++nextComment_;
     }
 }
 
 int Formatter::blockEndLine(const Node* block) const
 {
-    // 블록의 "{" 부터 짝이 맞는 "}" 까지 소스를 훑는다 (문자열·주석 안의 괄호는 건너뛴다)
+    // 블록의 "{" 부터 짝이 맞는 "}" 까지 소스를 훑는다 (문자열 안의 괄호는 건너뛴다. 주석은 이미 지웠다)
     const auto& loc = block->location();
     if (!hasSource_ || loc.line <= 0 || loc.line > static_cast<int>(sourceLines_.size()))
     {
@@ -358,7 +294,6 @@ int Formatter::blockEndLine(const Node* block) const
                 continue;
             }
             if (c == '"' || c == '\'') { quote = c; continue; }
-            if (c == '#' || (c == '/' && i + 1 < text.size() && text[i + 1] == '/')) break;
             if (c == '{') ++depth;
             else if (c == '}' && --depth == 0) return static_cast<int>(l) + 1;
         }
@@ -453,44 +388,33 @@ void Formatter::formatBlockBody(const BlockStatement* block)
     if (hasSource_ && block && block->statements().size() <= 1 &&
         blockEndLine(block) == block->location().line)
     {
-        int line = block->location().line;
-        bool commentOnLine = nextComment_ < comments_.size() && comments_[nextComment_].line == line;
-        if (!commentOnLine)
+        if (block->statements().empty())
         {
-            if (block->statements().empty())
-            {
-                write("{}");
-                return;
-            }
-            // 문장 하나를 들여쓰기 없이 따로 써 보고, 한 줄이면 그대로 끼운다
-            std::string saved = output_.str();
-            int savedIndent = currentIndent_;
-            bool savedStart = atBlockStart_;
-            // 바깥 문장의 끝 주석은 바깥 문장의 줄 끝에 붙어야 하므로 잠시 빼 둔다
-            std::string savedTrailing = pendingTrailing_;
-            pendingTrailing_.clear();
-            output_.str("");
-            currentIndent_ = 0;
-            atBlockStart_ = true;
-            formatStatement(block->statements()[0].get());
-            std::string inner = output_.str();
-            output_.str("");
-            output_ << saved;
-            output_.seekp(0, std::ios::end);
-            currentIndent_ = savedIndent;
-            atBlockStart_ = savedStart;
-            pendingTrailing_ = savedTrailing;
-            if (!inner.empty() && inner.back() == '\n')
-            {
-                inner.pop_back();
-            }
-            if (inner.find('\n') == std::string::npos)
-            {
-                write("{ " + inner + " }");
-                return;
-            }
-            // 한 줄이 아니면 아래에서 여러 줄로 다시 쓴다 (따로 쓴 출력은 버렸다)
+            write("{}");
+            return;
         }
+        // 문장 하나를 들여쓰기 없이 따로 써 보고, 한 줄이면 그대로 끼운다
+        std::stringstream saved;
+        saved.swap(output_);
+        int savedIndent = currentIndent_;
+        bool savedStart = atBlockStart_;
+        currentIndent_ = 0;
+        atBlockStart_ = true;
+        formatStatement(block->statements()[0].get());
+        std::string inner = output_.str();
+        output_.swap(saved);
+        currentIndent_ = savedIndent;
+        atBlockStart_ = savedStart;
+        if (!inner.empty() && inner.back() == '\n')
+        {
+            inner.pop_back();
+        }
+        if (inner.find('\n') == std::string::npos)
+        {
+            write("{ " + inner + " }");
+            return;
+        }
+        // 한 줄이 아니면 아래에서 여러 줄로 다시 쓴다 (따로 쓴 출력은 버렸다)
     }
 
     writeLine("{");
@@ -500,11 +424,6 @@ void Formatter::formatBlockBody(const BlockStatement* block)
         for (const auto& s : block->statements())
         {
             formatStatement(s.get());
-        }
-        // 블록 끝 "}" 앞에 있던 주석은 블록 안에 남긴다
-        if (int end = blockEndLine(block); end > 0)
-        {
-            flushCommentsBefore(end);
         }
     }
     decreaseIndent();
@@ -617,7 +536,6 @@ void Formatter::formatIfStatement(const IfStatement* stmt)
         {
             if (auto nested = node_cast<IfStatement>(elseBlock->statements()[0].get()))
             {
-                beginStatement(nested->location().line);
                 current = nested;
                 continue;
             }
@@ -749,45 +667,46 @@ void Formatter::formatClassStatement(const ClassStatement* stmt)
     writeLine(" {");
     increaseIndent();
 
-    for (const auto& field : stmt->fields())
+    // 구문 트리는 필드, 생성자, 메서드를 따로 담는다. 작성자가 쓴 순서로 되돌려 쓴다
+    std::vector<const Node*> members;
+    for (const auto& field : stmt->fields()) members.push_back(field.get());
+    if (stmt->constructor()) members.push_back(stmt->constructor());
+    for (const auto& method : stmt->methods()) members.push_back(method.get());
+    std::stable_sort(members.begin(), members.end(), [](const Node* a, const Node* b) {
+        return std::tie(a->location().line, a->location().column) <
+               std::tie(b->location().line, b->location().column);
+    });
+
+    for (const Node* member : members)
     {
-        beginStatement(field->location().line);
+        beginStatement(member->location().line);
         writeIndent();
-        write(accessName(field->access()) + " " + field->typeName() + " " + field->fieldName());
-        if (field->initializer())
+        if (auto field = node_cast<FieldDeclaration>(member))
         {
-            write(options_.spaceAroundOperators ? " = " : "=");
-            formatExpression(field->initializer());
+            write(accessName(field->access()) + " " + field->typeName() + " " + field->fieldName());
+            if (field->initializer())
+            {
+                write(options_.spaceAroundOperators ? " = " : "=");
+                formatExpression(field->initializer());
+            }
+        }
+        else if (auto ctor = node_cast<ConstructorDeclaration>(member))
+        {
+            write("생성자");
+            writeParameters(ctor->parameters());
+            write(options_.spaceBeforeBrace ? " " : "");
+            formatBlockBody(ctor->body());
+        }
+        else if (auto method = node_cast<MethodDeclaration>(member))
+        {
+            write(accessName(method->access()) + " 함수 " + method->methodName());
+            writeParameters(method->parameters());
+            write(options_.spaceBeforeBrace ? " " : "");
+            formatBlockBody(method->body());
         }
         writeLine();
     }
 
-    if (const auto* ctor = stmt->constructor())
-    {
-        beginStatement(ctor->location().line);
-        writeIndent();
-        write("생성자");
-        writeParameters(ctor->parameters());
-        write(options_.spaceBeforeBrace ? " " : "");
-        formatBlockBody(ctor->body());
-        writeLine();
-    }
-
-    for (const auto& method : stmt->methods())
-    {
-        beginStatement(method->location().line);
-        writeIndent();
-        write(accessName(method->access()) + " 함수 " + method->methodName());
-        writeParameters(method->parameters());
-        write(options_.spaceBeforeBrace ? " " : "");
-        formatBlockBody(method->body());
-        writeLine();
-    }
-
-    if (int end = blockEndLine(stmt); end > 0)
-    {
-        flushCommentsBefore(end);
-    }
     decreaseIndent();
     writeIndent();
     writeLine("}");
@@ -1007,7 +926,6 @@ void Formatter::formatArrayLiteral(const ArrayLiteral* expr)
     increaseIndent();
     for (size_t i = 0; i < elements.size(); ++i)
     {
-        flushCommentsBefore(elements[i]->location().line);
         writeIndent();
         formatExpression(elements[i].get());
         writeLine(i + 1 < elements.size() ? "," : "");
@@ -1040,7 +958,6 @@ void Formatter::formatDictionaryLiteral(const DictionaryLiteral* expr)
     increaseIndent();
     for (size_t i = 0; i < pairs.size(); ++i)
     {
-        flushCommentsBefore(pairs[i].first->location().line);
         writeIndent();
         formatExpression(pairs[i].first.get());
         write(": ");
@@ -1363,6 +1280,15 @@ std::string Formatter::fingerprint(const Program* program)
 bool Formatter::verify(const Program* original, const std::string& originalSource,
                        const std::string& formatted, std::string& reason)
 {
+    const std::string kDifferentTokens = "포맷 결과의 토큰이 원본과 다릅니다";
+
+    const ScannedSource before = scanSource(originalSource);
+    if (const auto* comment = unclosedComment(before.comments))
+    {
+        reason = "닫히지 않은 블록 주석이 있습니다 (" + std::to_string(comment->line) + "줄)";
+        return false;
+    }
+
     lexer::Lexer lexer(formatted);
     parser::Parser parser(lexer);
     auto reparsed = parser.parseProgram();
@@ -1380,13 +1306,42 @@ bool Formatter::verify(const Program* original, const std::string& originalSourc
         reason = "포맷 결과의 구문 트리가 원본과 다릅니다";
         return false;
     }
-    auto before = extractComments(originalSource);
-    auto after = extractComments(formatted);
-    if (before.size() != after.size() ||
-        !std::equal(before.begin(), before.end(), after.begin(),
+
+    const ScannedSource after = scanSource(formatted);
+    const TokenAlignment alignment = alignTokens(before.tokens, after.tokens);
+    if (!alignment.matched)
+    {
+        reason = kDifferentTokens;
+        return false;
+    }
+    for (size_t i = 0; i < before.tokens.size(); ++i)
+    {
+        const CodeToken& token = before.tokens[i];
+        if (token.type != lexer::TokenType::STRING)
+        {
+            continue;
+        }
+        const auto match = matchInterpolations(token.literal, after.tokens[alignment.match[i]].literal);
+        if (match != InterpolationMatch::SAME)
+        {
+            reason = match == InterpolationMatch::HAS_COMMENT
+                ? "문자열 보간 안에 주석이 있습니다 (" + std::to_string(token.line) + "줄)"
+                : kDifferentTokens;
+            return false;
+        }
+    }
+    if (!std::equal(before.comments.begin(), before.comments.end(), after.comments.begin(), after.comments.end(),
                     [](const SourceComment& a, const SourceComment& b) { return a.text == b.text; }))
     {
         reason = "포맷 결과에서 주석이 사라지거나 순서가 바뀌었습니다";
+        return false;
+    }
+    if (!std::equal(before.comments.begin(), before.comments.end(), after.comments.begin(),
+                    [&](const SourceComment& a, const SourceComment& b) {
+                        return alignment.slot[a.tokenIndex] == b.tokenIndex;
+                    }))
+    {
+        reason = "포맷 결과에서 주석이 다른 코드 옆으로 옮겨졌습니다";
         return false;
     }
     return true;
@@ -1407,14 +1362,7 @@ void Formatter::write(const std::string& text)
 
 void Formatter::writeLine(const std::string& text)
 {
-    output_ << text;
-    if (!pendingTrailing_.empty())
-    {
-        // 원본에서 이 문장의 첫 줄 끝에 있던 주석
-        output_ << "  " << pendingTrailing_;
-        pendingTrailing_.clear();
-    }
-    output_ << "\n";
+    output_ << text << "\n";
     if (!text.empty())
     {
         atBlockStart_ = text.back() == '{';

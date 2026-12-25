@@ -118,6 +118,24 @@ else()
     message(STATUS "SQLite3 not found: DB_* builtins disabled")
 endif()
 
+# 명령줄 코드 라이브러리. 실행 파일과 테스트만 링크한다.
+# LIB_SOURCES 에 넣으면 WASM 빌드에 명령줄 코드가 들어가므로 따로 둔다.
+add_library(kingsejong_cli STATIC
+    src/cli/CliOptions.cpp
+    src/cli/DebugCommand.cpp
+    src/cli/FileIO.cpp
+    src/cli/FormatCommand.cpp
+    src/cli/LintCommand.cpp
+    src/cli/LspCommand.cpp
+    src/cli/SchemaPath.cpp
+    src/cli/SourceRunner.cpp
+    src/cli/WorkflowCommand.cpp
+    src/cli/WorkflowLock.cpp
+    src/cli/WorkflowPolicy.cpp
+    src/cli/WorkflowQualitative.cpp
+)
+target_link_libraries(kingsejong_cli PUBLIC kingsejong_lib)
+
 # 실행 파일 소스
 set(SOURCES
     src/main.cpp
@@ -133,7 +151,7 @@ target_include_directories(kingsejong PRIVATE
 )
 
 # 라이브러리 링크
-target_link_libraries(kingsejong PRIVATE kingsejong_lib)
+target_link_libraries(kingsejong PRIVATE kingsejong_cli)
 
 # 플랫폼별 설정
 if(WIN32)
@@ -197,7 +215,7 @@ if(TEST_SOURCES)
     # 테스트에 필요한 라이브러리 링크
     target_link_libraries(kingsejong_tests
         PRIVATE
-        kingsejong_lib
+        kingsejong_cli
         GTest::gtest_main
         GTest::gmock_main
     )

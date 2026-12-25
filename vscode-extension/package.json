@@ -100,7 +100,7 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "npm run check-types && npm run bundle",
+    "vscode:prepublish": "npm run check-types && npm run bundle && node ../scripts/third-party-licenses.mjs . THIRD_PARTY_LICENSES.txt",
     "bundle": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node20 --minify --sourcemap",
     "check-types": "tsc -p ./ --noEmit",
     "compile": "tsc -p ./",

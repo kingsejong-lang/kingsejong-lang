@@ -208,7 +208,7 @@ export default defineConfig({
     },
 
     footer: {
-      message: 'MIT License',
+      message: 'MIT License · <a href="/kingsejong-lang/docs/THIRD_PARTY_LICENSES.txt" target="_blank">제3자 라이선스</a>',
       copyright: 'KingSejong Team',
     },
   },

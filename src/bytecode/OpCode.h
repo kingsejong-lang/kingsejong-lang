@@ -87,7 +87,9 @@ enum class OpCode : uint8_t {
     TRY_PUSH,        ///< [u16 catch] [u16 finally] 핸들러 등록 (오프셋은 명령 끝 기준, NO_OFFSET 은 없음)
     TRY_POP,         ///< 가장 안쪽 핸들러 해제
     THROW,           ///< pop 값 → 에러 값으로 바꿔 던진다
-    END_FINALLY,     ///< finally 블록 끝: 보류된 반환·예외가 있으면 이어 간다
+    BEGIN_FINALLY,   ///< 정상 흐름으로 finally 블록에 들어간다: "이어 갈 일 없음" 을 보류한다
+    LEAVE_FINALLY,   ///< 중단·계속으로 finally 블록을 벗어난다: 그 블록이 보류한 일을 버린다
+    END_FINALLY,     ///< finally 블록 끝: 보류한 일을 꺼내 반환·예외면 이어 간다
 
     // ---- 비동기 ----
     AWAIT,           ///< pop 값: 완료된 Promise 면 그 값, 아니면 그대로

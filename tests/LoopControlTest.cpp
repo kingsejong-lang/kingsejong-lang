@@ -250,23 +250,10 @@ TEST(LoopControlTest, ShouldFormatKeywords)
     EXPECT_FALSE(formatter.hasUnsupportedNodes());
 }
 
-TEST(LoopControlTest, VmShouldReportLoopControlInsideFinally)
+TEST(LoopControlTest, ShouldLeaveLoopFromInsideFinally)
 {
-    // 예외로 들어온 마지막 블록에서 빠져나가면 VM 이 보류한 예외를 정리할 수 없어 컴파일 단계에서 알린다
-    std::string result = runVm(
-        "기록 = 0\n"
-        "i가 1부터 3까지 {\n"
-        "    시도 {\n"
-        "        기록 = i\n"
-        "    } 마지막 {\n"
-        "        중단\n"
-        "    }\n"
-        "}\n");
-    EXPECT_NE(result.find("COMPILE_ERROR"), std::string::npos);
-    EXPECT_NE(result.find("마지막 블록"), std::string::npos);
-
-    // 평가기는 지원한다 (보류된 에러 없이 반복을 끝낸다)
-    EXPECT_EQ(runEvaluator(
+    // 마지막 블록이 보류한 일은 버려지고 반복이 끝난다
+    EXPECT_EQ(runBoth(
         "기록 = 0\n"
         "i가 1부터 3까지 {\n"
         "    시도 {\n"

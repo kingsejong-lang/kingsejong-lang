@@ -10,7 +10,7 @@
 
 ## 1. 개요 및 현재 기준선 (Baseline)
 
-현재 `v0.9.1` 릴리스 기준선은 **KingSejong 코어**(평가기, `--vm` 바이트코드 VM, 250개 표준 라이브러리, Linter/Formatter/Debugger/LSP/WASM) 위에 **한국어 워크플로우 IR(Korean Workflow IR)** Phase 1–4, 듀얼 모드 WASM 웹 플레이그라운드 및 Emscripten 예외·E2E 자동 검증 게이트가 통합 완료된 상태다.
+현재 `v0.9.1` 릴리스 기준선은 **KingSejong 코어**(평가기, `--vm` 바이트코드 VM, 표준 라이브러리, Linter/Formatter/Debugger/LSP/WASM) 위에 **한국어 워크플로우 IR(Korean Workflow IR)** Phase 1–4, 듀얼 모드 WASM 웹 플레이그라운드 및 Emscripten 예외·E2E 자동 검증 게이트가 통합 완료된 상태다.
 
 - **Phase 1 완료 (PR #133 · #134)**: `src/korean_ir/` 프론트엔드 모듈, `kingsejong workflow` CLI, 격틀·어간 정규화 기반 하향(lowering), SHA-256 `ksj.lock` 검증 및 수용 게이트 `V1`–`V7` 통과.
 - **Phase 2 완료 (PR #136)**: `G01`–`G05` 구문 확장(관형절 필터링 `걸러낸다`, 명사형 `-기` 함수 값 및 `적용하다`, 조건절 복합 불리언 `-거나`/`-이고`, 선언적 서술어 약식 정의, 복합 조사 `으로부터` 등 및 `-하다` FST 축약 복원), 50/50 절차문 코퍼스 100% 통과, 수용 게이트 `V8`–`V12` 통과.

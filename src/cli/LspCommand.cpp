@@ -11,6 +11,7 @@
 #include "lsp/LanguageServer.h"
 #include <exception>
 #include <iostream>
+#include <string>
 
 namespace kingsejong {
 namespace cli {
@@ -47,8 +48,9 @@ int runLspServer()
                     jsonRpc.writeMessage(std::cout, notification);
                 }
 
-                // exit 메서드 처리 시 종료
-                if (request.contains("method") && request["method"] == "exit")
+                // exit 메서드 처리 시 종료. JSON 끼리 비교하면 GCC 13 의 -O3 가 잘못된 array-bounds 경고를 내므로 문자열로 비교한다
+                if (request.contains("method") && request["method"].is_string() &&
+                    request["method"].get_ref<const std::string&>() == "exit")
                 {
                     break;
                 }

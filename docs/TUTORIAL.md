@@ -52,7 +52,7 @@ cd kingsejong-lang
 ./install.sh
 
 # 실행
-./build/kingsejong
+./build/bin/kingsejong
 ```
 
 **Windows:**
@@ -65,20 +65,21 @@ cd kingsejong-lang
 .\install.ps1
 
 # 실행
-.\build\Release\kingsejong.exe
+.\build\bin\Release\kingsejong.exe
 ```
 
 #### 수동 설치
 
 ```bash
-# 빌드 (CMake 필요)
-mkdir build && cd build
-cmake ..
-make
+# 빌드 (CMake 필요, 저장소 루트에서)
+cmake -B build
+cmake --build build -j4
 
 # 실행
-./kingsejong
+./build/bin/kingsejong
 ```
+
+> **참고**: 이 튜토리얼의 명령은 모두 저장소 루트(`kingsejong-lang` 폴더)에서 실행합니다. Windows에서는 `./build/bin/kingsejong` 대신 위의 `kingsejong.exe` 경로를 쓰세요.
 
 > **참고**: 자세한 설치 가이드는 [INSTALL.md](../docs/INSTALL.md)를 참고하세요.
 
@@ -87,7 +88,7 @@ make
 REPL은 코드를 한 줄씩 실행해볼 수 있는 대화형 환경입니다:
 
 ```bash
-./kingsejong
+./build/bin/kingsejong
 ```
 
 종료하려면 `.exit` 명령어를 입력하세요.
@@ -110,7 +111,7 @@ REPL은 코드를 한 줄씩 실행해볼 수 있는 대화형 환경입니다:
 
 ### 파일로 실행하기
 
-**hello.ksj** 파일 생성:
+저장소 루트에 **hello.ksj** 파일 생성:
 ```ksj
 출력("안녕, KingSejong!")
 출력("첫 프로그램입니다.")
@@ -118,7 +119,7 @@ REPL은 코드를 한 줄씩 실행해볼 수 있는 대화형 환경입니다:
 
 실행:
 ```bash
-./kingsejong hello.ksj
+./build/bin/kingsejong hello.ksj
 ```
 
 **출력:**

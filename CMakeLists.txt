@@ -269,6 +269,17 @@ if(Python3_Interpreter_FOUND)
                 --interpreter $<TARGET_FILE:kingsejong> --gate ALL
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
+    # stdlib 모듈마다 있는 시험(tests/stdlib/modules)을 평가기와 VM 으로 돌리고, 시험이 부르지 않는 함수를 찾는다
+    set(STDLIB_MODULES_SKIP_ARGS)
+    if(NOT SQLite3_FOUND)
+        set(STDLIB_MODULES_SKIP_ARGS --skip db)
+    endif()
+    add_test(
+        NAME stdlib-modules
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/stdlib/run_module_tests.py
+                --binary $<TARGET_FILE:kingsejong> ${STDLIB_MODULES_SKIP_ARGS}
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
 endif()
 
 # 스크립트 이름 뒤의 인자와 -- 뒤의 인자가 명령줄_인자() 로 넘어가는지 실제 바이너리로 본다

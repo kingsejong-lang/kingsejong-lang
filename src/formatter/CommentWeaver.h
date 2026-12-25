@@ -62,6 +62,7 @@ struct TokenAlignment
     static constexpr size_t kNone = static_cast<size_t>(-1);
 
     bool matched = false;          ///< 포매터가 바꾸기로 한 차이만 있으면 true
+    std::vector<size_t> match;     ///< match[i]: 원본 토큰 i 의 짝인 결과 토큰의 번호. 포매터가 뺀 토큰이면 kNone
     std::vector<size_t> slot;      ///< slot[i]: 앞에 원본 토큰이 i개 있는 주석 앞에 와야 하는 결과 토큰의 수. 둘 자리가 없으면 kNone
     std::vector<size_t> previous;  ///< previous[i]: 원본 토큰 i 앞에서 가장 가까운, 결과에도 있는 원본 토큰의 번호. 없으면 kNone
 };
@@ -76,10 +77,29 @@ ScannedSource scanSource(const std::string& source);
  * - 괄호를 넣거나 뺀다
  * - ';' 와 배열 패턴의 끝 쉼표, 생성자의 접근 지정을 뺀다
  * - 접근 지정이 없는 클래스 멤버에 '공개' 를 쓴다
- * - 수와 문자열의 표기, 범위 반복의 '이'·'가' 를 고른다 (값은 구문 트리로 비교한다)
+ * - 수와 문자열의 표기, 범위 반복의 '이'·'가' 를 고른다 (값은 구문 트리로, 보간은 matchInterpolations 로 비교한다)
  * - 요소 반복의 변수에 띄어 쓴 '로'·'으로' 를 붙인다
  */
 TokenAlignment alignTokens(const std::vector<CodeToken>& source, const std::vector<CodeToken>& formatted);
+
+/// 짝이 된 두 문자열의 보간을 견준 결과
+enum class InterpolationMatch
+{
+    SAME,         ///< 잃은 것이 없다
+    HAS_COMMENT,  ///< 원본의 보간 안에 주석이 있다
+    DIFFERENT     ///< 보간의 수나 보간 안의 토큰이 다르다
+};
+
+/**
+ * @brief 짝이 된 두 문자열의 보간 안을 토큰으로 견준다
+ *
+ * 파서는 "${" 부터 다음 "}" 까지를 따로 읽으면서 주석을 건너뛰고 식 뒤에 남은 글자를 보지 않는다.
+ * 그래서 "${x // 단가}" 와 "${x, y}" 에서 잃은 것은 구문 트리의 비교로 알 수 없다.
+ *
+ * @param source 원본 문자열 토큰의 값
+ * @param formatted 짝인 결과 문자열 토큰의 값
+ */
+InterpolationMatch matchInterpolations(const std::string& source, const std::string& formatted);
 
 /**
  * @brief 주석 없이 포맷한 코드에 원본의 주석을 끼워 넣는다

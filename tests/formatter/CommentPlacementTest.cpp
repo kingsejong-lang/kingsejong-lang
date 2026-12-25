@@ -258,6 +258,29 @@ const std::vector<std::string>& everyNodeKindSources()
     return sources;
 }
 
+/// examples 와 stdlib 의 .ksj 파일. 저장소 루트에서 실행해야 한다
+std::vector<std::filesystem::path> scriptFiles()
+{
+    std::vector<std::filesystem::path> files;
+    for (const char* folder : {"examples", "stdlib"})
+    {
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(folder, error))
+        {
+            if (entry.path().extension() == ".ksj") files.push_back(entry.path());
+        }
+        EXPECT_FALSE(error) << folder << " 을 읽을 수 없다. 저장소 루트에서 실행해야 한다";
+    }
+    std::sort(files.begin(), files.end());
+    return files;
+}
+
+std::string readFile(const std::filesystem::path& path)
+{
+    std::ifstream file(path);
+    return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+}
+
 class KindCollector : public ast::Visitor
 {
 public:
@@ -309,6 +332,146 @@ TEST(CommentPlacementTest, IgnoresCommentMarksInsideStrings)
 {
     expectUnchanged("x = 1\n출력(\"${x + 1} # 가 // 나 /* 다 */\")  # 주석\n");
     expectFormat("x = '\\'# 가'  // 나\n", "x = \"'# 가\"  // 나\n");
+}
+
+// ============================================================================
+// 문자열 보간. 파서가 "${" 와 "}" 사이를 따로 읽으므로 그 안의 주석과 남는 글자는 구문 트리에 없다
+// ============================================================================
+
+TEST(CommentPlacementTest, RejectsCommentsInsideInterpolations)
+{
+    // %s 자리에 주석을 넣는다. 주석 없이는 포맷되는 문자열이다
+    const std::vector<std::string> strings = {
+        "\"값: ${%sx}원\"",
+        "\"값: ${x%s}원\"",
+        "'\"${x%s}\"'",
+        "\"${x} ${y} ${x + %sy}\"",
+        "\"${x%s}${y}\"",
+        "\"${f(x,%s [y, 1.50])[0]}\"",
+        "\"${(x + 1%s) * 2}\"",
+        "\"${-(x)%s}\"",
+    };
+    for (const std::string comment : {" /* 단가 */ ", " # 단가\n", " // 단가\n", " /* 단가\n   원 */ ", " /* ${ */ ", "/**/"})
+    {
+        for (const auto& text : strings)
+        {
+            size_t at = text.find("%s");
+            std::string plain = "x = 1\n출력(" + std::string(text).replace(at, 2, "") + ")\n";
+            EXPECT_TRUE(formatSource(plain).accepted) << plain;
+            std::string code = "x = 1\n출력(" + std::string(text).replace(at, 2, comment) + ")\n";
+            auto result = formatSource(code);
+            ASSERT_TRUE(result.parsed) << code;
+            EXPECT_FALSE(result.accepted) << code << result.text;
+            EXPECT_EQ(result.reason, "문자열 보간 안에 주석이 있습니다 (2줄)") << code;
+        }
+    }
+    // 주석 안의 "}" 에서 보간이 끝나고, 줄 주석은 보간이 끝나는 곳까지다
+    EXPECT_FALSE(formatSource("출력(\"${x /* } */}\")\n").accepted);
+    EXPECT_FALSE(formatSource("출력(\"${x # 단가}원\")\n").accepted);
+    EXPECT_FALSE(formatSource("출력(\"${x // 단가}원\")\n").accepted);
+    // 이스케이프를 풀면 주석이 된다
+    EXPECT_FALSE(formatSource("출력(\"${x \\/* 단가 */}\")\n").accepted);
+}
+
+TEST(CommentPlacementTest, RejectsCommentsInsideInterpolationsWhereverStringsAppear)
+{
+    // $ 자리마다 보간이 든 문자열을 넣는다
+    const std::vector<std::string> places = {
+        "$\n",
+        "이름 = $\n",
+        "문자열 이름 = $\n",
+        "f(1, $)\n",
+        "[$, 2]\n",
+        "d = {$: 1}\n",
+        "d = {\"가\": $}\n",
+        "d = {\n    \"가\": 1,\n    $: 2\n}\n",
+        "x = d[$]\n",
+        "x = $ + \"나\"\n",
+        "x = $ == $\n",
+        "만약 ($ == x) { 출력(1) }\n",
+        "함수 f() { 반환 $ }\n",
+        "던지다 $\n",
+        "답 = $ 에 대해 { x when ($ == x) -> $ }\n",
+        "클래스 점 { 공개 문자열 s = $ }\n",
+        "[$] 각각에 대해 값으로 { 출력(값) }\n",
+        "f = 함수() { 반환 $ }\n",
+    };
+    auto fill = [](std::string text, const std::string& value) {
+        for (size_t at = text.find('$'); at != std::string::npos; at = text.find('$', at + value.size()))
+        {
+            text.replace(at, 1, value);
+        }
+        return text;
+    };
+    for (const auto& place : places)
+    {
+        auto plain = formatSource(fill(place, "\"${ x }\""));
+        EXPECT_TRUE(plain.accepted) << place << plain.reason;
+        EXPECT_NE(plain.text.find("\"${x}\""), std::string::npos) << plain.text;
+        for (const std::string value : {"\"${x /* 가 */}\"", "'${x # 가}'", "\"${x}${x // 가\n}\"", "\"${/* 가\n */ x}\""})
+        {
+            auto result = formatSource(fill(place, value));
+            // 문자열 안에서 줄이 바뀌면 그 뒤의 연산자는 새 문장으로 읽혀 구문 오류가 되기도 한다
+            EXPECT_TRUE(result.parsed || value.find('\n') != std::string::npos) << fill(place, value);
+            EXPECT_FALSE(result.accepted) << result.text;
+        }
+        EXPECT_FALSE(formatSource(fill(place, "\"${x, y}\"")).accepted) << place;
+    }
+    // 가져오기의 경로는 보간하지 않으므로 글자가 그대로 남는다
+    expectFormat("가져오기 '${x /* 가 */}'  # 나\n가져오기(\"${x, y}\")\n",
+                 "가져오기 \"${x /* 가 */}\"  # 나\n가져오기 \"${x, y}\"\n");
+}
+
+TEST(CommentPlacementTest, RejectsTextLeftAfterInterpolatedExpressions)
+{
+    for (const std::string rest : {", y", ":.2f", " y", " \\\"나\\\"", " 1", ")", "]", " -> 1", " 공개", ", ]", "\n+ 1"})
+    {
+        for (const std::string& text : {"${x" + rest + "}", "${y} 가 ${x" + rest + "} 나 ${y}"})
+        {
+            std::string code = "출력(\"" + text + "\")\n";
+            auto result = formatSource(code);
+            ASSERT_TRUE(result.parsed) << code;
+            EXPECT_FALSE(result.accepted) << code << result.text;
+            EXPECT_EQ(result.reason, "포맷 결과의 토큰이 원본과 다릅니다") << code;
+        }
+    }
+}
+
+TEST(CommentPlacementTest, FormatsInterpolationsWithoutComments)
+{
+    expectFormat("출력(\"${ x+1 } # 글\")  # 주석\n", "출력(\"${x + 1} # 글\")  # 주석\n");
+    expectFormat("출력('${ x }/*\"${f(x,1.50) [0]}*/ // ${ - (y) }')\n",
+                 "출력(\"${x}/*\\\"${f(x, 1.5)[0]}*/ // ${-(y)}\")\n");
+    expectFormat("출력(\"${(x+1)*2}${((y))}} $ { ${x +\n 007}\")\n",
+                 "출력(\"${(x + 1) * 2}${((y))}} $ { ${x + 7}\")\n");
+}
+
+TEST(CommentPlacementTest, RejectsCommentsInEveryInterpolationOfExamplesAndStdlib)
+{
+    size_t interpolations = 0;
+    for (const auto& path : scriptFiles())
+    {
+        const std::string code = readFile(path);
+        std::vector<size_t> offsets;
+        const auto tokens = readTokens(code, offsets);
+        offsets.push_back(code.size());
+        for (size_t i = 0; i < tokens.size(); ++i)
+        {
+            if (tokens[i].type != TokenType::STRING) continue;
+            for (size_t at = code.find("${", offsets[i]); at < offsets[i + 1]; at = code.find("${", at + 2))
+            {
+                ++interpolations;
+                for (const std::string comment : {"/* 표시 */", "# 표시\n", "// 표시\n", "/* 표\n시 */"})
+                {
+                    auto input = code;
+                    input.insert(code.find('}', at), comment);
+                    auto result = formatSource(input);
+                    EXPECT_FALSE(result.accepted) << path << " 의 " << code.substr(at, 20) << " 에 넣은 " << comment;
+                }
+            }
+        }
+    }
+    EXPECT_GE(interpolations, 5u);
 }
 
 // ============================================================================
@@ -448,6 +611,8 @@ TEST(CommentPlacementTest, KeepsBlankLinesAfterRangeEndingAtLineEnd)
 TEST(CommentPlacementTest, ReadsWindowsLineEndings)
 {
     expectFormat("x = 1  # 가\r\n\r\n// 나\r\ny = 2\r\n", "x = 1  # 가\n\n// 나\ny = 2\n");
+    // 여러 줄 주석의 안쪽도 같은 줄바꿈으로 쓴다
+    expectFormat("/* 가\r\n   나 */\r\nf(1, /* 다\r\n\r\n라 */ 2)\r\n", "/* 가\n   나 */\nf(1, /* 다\n\n라 */ 2)\n");
 }
 
 // ============================================================================
@@ -519,22 +684,10 @@ TEST(CommentPlacementTest, TokenBoundariesOfExamplesAndStdlib)
 {
     const char* value = std::getenv("KSJ_FMT_ALL_BOUNDARIES");
     const bool all = value && std::string(value) == "1";
-    std::vector<std::filesystem::path> files;
-    for (const char* folder : {"examples", "stdlib"})
-    {
-        ASSERT_TRUE(std::filesystem::is_directory(folder)) << "저장소 루트에서 실행해야 한다";
-        for (const auto& entry : std::filesystem::directory_iterator(folder))
-        {
-            if (entry.path().extension() == ".ksj") files.push_back(entry.path());
-        }
-    }
-    std::sort(files.begin(), files.end());
-
     Tally tally;
-    for (const auto& path : files)
+    for (const auto& path : scriptFiles())
     {
-        std::ifstream file(path);
-        std::string code((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        const std::string code = readFile(path);
         // 입력 하나에 드는 시간은 파일 크기에 비례하므로, 큰 파일에서는 자리를 적게 고른다
         size_t size = std::max<size_t>(1, code.size());
         size_t boundaries = all ? std::clamp<size_t>(70000 / size, 8, 40) : std::clamp<size_t>(9000 / size, 1, 4);

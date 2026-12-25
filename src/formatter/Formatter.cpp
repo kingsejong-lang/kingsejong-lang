@@ -212,25 +212,28 @@ std::string Formatter::format(const Program* program, const std::string& source)
     output_.clear();
     currentIndent_ = 0;
     hasSource_ = true;
-    blankLines_ = scan.blankLines;
+    blankLines_.clear();
     sourceLines_.clear();
     {
         std::istringstream in(scan.code);
         std::string line;
-        while (std::getline(in, line))
+        auto skipped = scan.skippedLines.begin();
+        for (size_t i = 0; std::getline(in, line); ++i)
         {
             if (!line.empty() && line.back() == '\r')
             {
                 line.pop_back();
             }
             sourceLines_.push_back(line);
+            blankLines_.push_back(scan.blankLines[i]);
+            // 구문 트리의 줄 번호로 찾을 수 있게 렉서가 건너뛴 줄 번호의 자리를 채운다
+            for (; skipped != scan.skippedLines.end() &&
+                   static_cast<size_t>(*skipped) == sourceLines_.size() + 1; ++skipped)
+            {
+                sourceLines_.emplace_back();
+                blankLines_.push_back(false);
+            }
         }
-    }
-    for (int line : scan.skippedLines)
-    {
-        // 구문 트리의 줄 번호로 찾을 수 있게 자리를 맞춘다
-        sourceLines_.insert(sourceLines_.begin() + line - 1, std::string());
-        blankLines_.insert(blankLines_.begin() + line - 1, false);
     }
     atBlockStart_ = true;
 
@@ -391,17 +394,15 @@ void Formatter::formatBlockBody(const BlockStatement* block)
             return;
         }
         // 문장 하나를 들여쓰기 없이 따로 써 보고, 한 줄이면 그대로 끼운다
-        std::string saved = output_.str();
+        std::stringstream saved;
+        saved.swap(output_);
         int savedIndent = currentIndent_;
         bool savedStart = atBlockStart_;
-        output_.str("");
         currentIndent_ = 0;
         atBlockStart_ = true;
         formatStatement(block->statements()[0].get());
         std::string inner = output_.str();
-        output_.str("");
-        output_ << saved;
-        output_.seekp(0, std::ios::end);
+        output_.swap(saved);
         currentIndent_ = savedIndent;
         atBlockStart_ = savedStart;
         if (!inner.empty() && inner.back() == '\n')
@@ -1279,6 +1280,8 @@ std::string Formatter::fingerprint(const Program* program)
 bool Formatter::verify(const Program* original, const std::string& originalSource,
                        const std::string& formatted, std::string& reason)
 {
+    const std::string kDifferentTokens = "포맷 결과의 토큰이 원본과 다릅니다";
+
     const ScannedSource before = scanSource(originalSource);
     if (const auto* comment = unclosedComment(before.comments))
     {
@@ -1308,8 +1311,24 @@ bool Formatter::verify(const Program* original, const std::string& originalSourc
     const TokenAlignment alignment = alignTokens(before.tokens, after.tokens);
     if (!alignment.matched)
     {
-        reason = "포맷 결과의 토큰이 원본과 다릅니다";
+        reason = kDifferentTokens;
         return false;
+    }
+    for (size_t i = 0; i < before.tokens.size(); ++i)
+    {
+        const CodeToken& token = before.tokens[i];
+        if (token.type != lexer::TokenType::STRING)
+        {
+            continue;
+        }
+        const auto match = matchInterpolations(token.literal, after.tokens[alignment.match[i]].literal);
+        if (match != InterpolationMatch::SAME)
+        {
+            reason = match == InterpolationMatch::HAS_COMMENT
+                ? "문자열 보간 안에 주석이 있습니다 (" + std::to_string(token.line) + "줄)"
+                : kDifferentTokens;
+            return false;
+        }
     }
     if (!std::equal(before.comments.begin(), before.comments.end(), after.comments.begin(), after.comments.end(),
                     [](const SourceComment& a, const SourceComment& b) { return a.text == b.text; }))

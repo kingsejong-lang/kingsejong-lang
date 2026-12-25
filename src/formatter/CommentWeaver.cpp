@@ -85,6 +85,38 @@ std::vector<CodeToken> readCodeTokens(const std::string& source, const std::stri
     return tokens;
 }
 
+/// 포매터는 줄바꿈을 "\n" 으로 쓰므로 여러 줄 주석의 "\r\n" 도 "\n" 으로 바꾼다
+std::string withUnixLineEndings(const std::string& text)
+{
+    std::string out;
+    for (size_t i = 0; i < text.size(); ++i)
+    {
+        if (text[i] != '\r' || i + 1 == text.size() || text[i + 1] != '\n')
+        {
+            out += text[i];
+        }
+    }
+    return out;
+}
+
+/// 문자열 안의 "${" 와 다음 "}" 사이. 파서가 보간을 나누는 방법과 같아야 한다 (Parser::parseStringLiteral)
+std::vector<std::string> interpolations(const std::string& literal)
+{
+    std::vector<std::string> codes;
+    size_t start = literal.find("${");
+    while (start != std::string::npos)
+    {
+        size_t end = literal.find('}', start + 2);
+        if (end == std::string::npos)
+        {
+            break;
+        }
+        codes.push_back(literal.substr(start + 2, end - start - 2));
+        start = literal.find("${", end + 1);
+    }
+    return codes;
+}
+
 /// 여러 줄 주석이면 마지막 줄, 아니면 주석이 있는 줄
 int lastLine(const SourceComment& comment)
 {
@@ -336,7 +368,11 @@ ScannedSource scanSource(const std::string& source)
         comment.trailing = codeOnLine;
         end = end == std::string::npos ? source.size() : end + (block ? 2 : 0);
         comment.text = source.substr(i, end - i);
-        if (!block)
+        if (block)
+        {
+            comment.text = withUnixLineEndings(comment.text);
+        }
+        else
         {
             comment.text.erase(comment.text.find_last_not_of(kSpaces) + 1);
         }
@@ -379,7 +415,8 @@ ScannedSource scanSource(const std::string& source)
 TokenAlignment alignTokens(const std::vector<CodeToken>& source, const std::vector<CodeToken>& formatted)
 {
     TokenAlignment result;
-    std::vector<size_t> match(source.size(), TokenAlignment::kNone);  // 원본 토큰의 짝인 결과 토큰
+    std::vector<size_t>& match = result.match;
+    match.assign(source.size(), TokenAlignment::kNone);
     std::vector<size_t> sourceRank(source.size());
     std::vector<size_t> formattedRank(formatted.size());
 
@@ -477,6 +514,28 @@ TokenAlignment alignTokens(const std::vector<CodeToken>& source, const std::vect
     return result;
 }
 
+InterpolationMatch matchInterpolations(const std::string& source, const std::string& formatted)
+{
+    // 값이 같으면 잃은 것이 없다. 보간하지 않는 문자열(가져오기의 경로)은 언제나 같다
+    if (source == formatted)
+    {
+        return InterpolationMatch::SAME;
+    }
+    const auto before = interpolations(source);
+    const auto after = interpolations(formatted);
+    bool same = before.size() == after.size();
+    for (size_t i = 0; i < before.size(); ++i)
+    {
+        const ScannedSource scan = scanSource(before[i]);
+        if (!scan.comments.empty())
+        {
+            return InterpolationMatch::HAS_COMMENT;
+        }
+        same = same && alignTokens(scan.tokens, scanSource(after[i]).tokens).matched;
+    }
+    return same ? InterpolationMatch::SAME : InterpolationMatch::DIFFERENT;
+}
+
 std::string weaveComments(const ScannedSource& source, const std::string& formatted, const std::string& indentUnit)
 {
     if (source.comments.empty())
@@ -491,6 +550,7 @@ std::string weaveComments(const ScannedSource& source, const std::string& format
     }
     const auto& comments = source.comments;
     auto slotOf = [&](size_t i) { return alignment.slot[comments[i].tokenIndex]; };
+    const LineIndex lines(formatted);
 
     std::string out;
     size_t copied = 0;
@@ -522,8 +582,7 @@ std::string weaveComments(const ScannedSource& source, const std::string& format
         {
             TokenType type = tokens[slot].type;
             gap.beforeCloser = type == TokenType::RBRACE || type == TokenType::RBRACKET || type == TokenType::RPAREN;
-            size_t lineBreak = formatted.rfind('\n', end);
-            size_t lineStart = lineBreak == std::string::npos ? 0 : lineBreak + 1;
+            size_t lineStart = lines.startOf(tokens[slot].line);
             gap.lineIndent = formatted.substr(lineStart, formatted.find_first_not_of(" \t", lineStart) - lineStart);
             // 닫는 괄호 앞의 빈 줄은 주석이 없을 때처럼 지운다
             size_t next = comments[last].tokenIndex;

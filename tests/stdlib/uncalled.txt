@@ -1,0 +1,12 @@
+http DELETE 요청을 받아 응답할 외부 HTTP 서버가 필요하다
+http GET 요청을 받아 응답할 외부 HTTP 서버가 필요하다
+http JSON_DELETE 요청을 받아 응답할 외부 HTTP 서버가 필요하다
+http JSON_GET 요청을 받아 응답할 외부 HTTP 서버가 필요하다
+http JSON_POST 요청을 받아 응답할 외부 HTTP 서버가 필요하다
+http JSON_PUT 요청을 받아 응답할 외부 HTTP 서버가 필요하다
+http POST 요청을 받아 응답할 외부 HTTP 서버가 필요하다
+http PUT 요청을 받아 응답할 외부 HTTP 서버가 필요하다
+http REST_DELETE 요청을 받아 응답할 외부 HTTP 서버가 필요하다
+http REST_GET 요청을 받아 응답할 외부 HTTP 서버가 필요하다
+http REST_POST 요청을 받아 응답할 외부 HTTP 서버가 필요하다
+http REST_PUT 요청을 받아 응답할 외부 HTTP 서버가 필요하다

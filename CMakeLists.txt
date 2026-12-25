@@ -39,6 +39,12 @@ set(LIB_SOURCES
     src/runtime/Value.cpp
     src/runtime/Environment.cpp
     src/evaluator/Evaluator.cpp
+    src/evaluator/EvaluatorCalls.cpp
+    src/evaluator/EvaluatorClasses.cpp
+    src/evaluator/EvaluatorStatements.cpp
+    src/evaluator/EvaluatorOperators.cpp
+    src/evaluator/EvaluatorArrayMethods.cpp
+    src/evaluator/EvaluatorPatterns.cpp
     src/evaluator/Builtin.cpp
     src/runtime/EventLoop.cpp
     src/module/ModuleLoader.cpp

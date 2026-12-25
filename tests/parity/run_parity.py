@@ -30,6 +30,8 @@ from typing import NamedTuple
 
 ENGINES = {"평가기": [], "--vm": ["--vm"]}
 SHOWN_LINES = 20
+# Linux 의 sanitizer 는 종료 코드 1로 끝나 보통 오류처럼 보이므로 표준 오류의 글로 가려낸다. 누수 보고는 넣지 않는다
+SANITIZER_REPORTS = ("ERROR: AddressSanitizer", "runtime error: ")
 
 
 class Result(NamedTuple):
@@ -101,16 +103,20 @@ def judge(command: list[str], program: Path, timeout: float) -> tuple[str, str, 
 
     results: dict[str, Result] = {}
     broken = []
+    reports = []
     for who, flags in ENGINES.items():
         result = run(command, flags, program, timeout)
         if result is None:
             broken.append(f"시간 초과 ({who})")
-        elif result.code < 0 or result.code >= 128:
+            continue
+        found = [line for line in result.err.split("\n") if any(report in line for report in SANITIZER_REPORTS)]
+        if result.code < 0 or result.code >= 128 or found:
             broken.append(f"비정상 종료 {result.code} ({who})")
+            reports += [f"  [{who}] {line}" for line in found[:SHOWN_LINES]]
         else:
             results[who] = result
     if broken:
-        return "실패", ", ".join(broken), []
+        return "실패", ", ".join(broken), reports
 
     evaluator, vm = results.values()
     differences = different_parts(evaluator, vm)

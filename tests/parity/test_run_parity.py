@@ -152,7 +152,7 @@ class RunParityTest(unittest.TestCase):
         (self.programs / "a.out").unlink()
         self.assert_fails(self.compare('out("하나\\n")'), "실패 a: a.out 이 없음")
 
-    # --- 비정상 종료와 시간 초과는 .known 이 있어도 실패다 ---
+    # --- 비정상 종료, sanitizer 보고, 시간 초과는 .known 이 있어도 실패다 ---
 
     def test_abnormal_exit_code_fails_even_when_known(self) -> None:
         self.write("a.known", "가짜 이유\n")
@@ -166,6 +166,21 @@ class RunParityTest(unittest.TestCase):
         self.write("a.known", "가짜 이유\n")
         self.assert_fails(self.compare('out("하나\\n"); vm and os.kill(os.getpid(), signal.SIGTERM)'),
                           "실패 a: 비정상 종료 -15 (--vm)")
+
+    def test_sanitizer_report_fails_even_when_known(self) -> None:
+        self.write("a.known", "가짜 이유\n")
+        for report in ("==1==ERROR: AddressSanitizer: heap-use-after-free on address 0x1",
+                       "a.cpp:1:2: runtime error: signed integer overflow"):
+            with self.subTest(report=report):
+                result = self.compare(f'out("하나\\n"); vm and (err("앞줄\\n{report}\\n"), sys.exit(1))')
+                self.assert_fails(result, "실패 a: 비정상 종료 1 (--vm)")
+                self.assertIn(report, result[1])
+
+    def test_leak_report_stays_a_known_difference(self) -> None:
+        self.write("a.known", "가짜 이유\n")
+        report = "==1==ERROR: LeakSanitizer: detected memory leaks\\nSUMMARY: AddressSanitizer: 8 byte(s) leaked"
+        self.assert_passes(self.compare(f'out("하나\\n"); vm or (err("{report}\\n"), sys.exit(23))'),
+                           "프로그램 1: 같음 0, 알려진 차이 1, 실패 0")
 
     def test_timeout_fails_even_when_known(self) -> None:
         self.write("a.known", "가짜 이유\n")

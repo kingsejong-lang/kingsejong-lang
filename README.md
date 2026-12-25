@@ -165,7 +165,7 @@ make && ctest
 | [언어 레퍼런스](docs/LANGUAGE_REFERENCE.md) | 완전한 문법 가이드 |
 | [표준 라이브러리](docs/STDLIB_REFERENCE.md) | 250개 함수 레퍼런스 |
 | [로드맵](docs/ROADMAP.md) | 프로젝트 계획 및 버전 히스토리 |
-| [작업 플랜](docs/WORK_PLAN.md) | 활성 작업 계획 (트랙 A·B·C) |
+| [작업 플랜](docs/WORK_PLAN.md) | v0.9.x 까지의 구현 기록과 공통 원칙 |
 | [Linter 규칙](docs/LINTER_RULES.md) | 13개 규칙 설명 및 설정 |
 | [디버거 가이드](docs/DEBUGGER_GUIDE.md) | 디버거 사용법 |
 | [VS Code Extension](vscode-extension/README.md) | Extension 가이드 |

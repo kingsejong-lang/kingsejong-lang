@@ -2,7 +2,6 @@
 
 > 모든 주요 플랫폼을 위한 상세한 설치 가이드
 
-**작성일**: 2025-11-10
 **대상**: macOS, Linux (Ubuntu, Debian, Fedora, CentOS), Windows
 
 ---
@@ -25,8 +24,8 @@
 ### 필수 구성 요소
 
 - **C++23 지원 컴파일러**:
-  - GCC 12 이상
-  - Clang 15 이상
+  - GCC 13 이상
+  - Clang 16 이상
   - MSVC 2022 이상 (Visual Studio 17.0+)
 - **CMake 3.20 이상**
 - **Git**
@@ -34,6 +33,7 @@
 ### 선택 사항
 
 - **GoogleTest** (자동 다운로드됨)
+- **SQLite3 개발 패키지** (없어도 빌드되지만 `DB_*` 내장 함수와 `stdlib/db`를 쓸 수 없음)
 - **Python 3.8+** (벤치마크 실행용)
 - **Node.js 26 LTS** (플레이그라운드·문서 사이트·VS Code 확장 개발용, 최소 22.12)
 
@@ -95,12 +95,15 @@ build/bin/kingsejong
 ```bash
 # ~/.zshrc 또는 ~/.bash_profile에 추가
 export PATH="/path/to/kingsejong-lang/build/bin:$PATH"
+export KINGSEJONG_PATH="/path/to/kingsejong-lang"
 
 # 적용
 source ~/.zshrc  # zsh
 # 또는
 source ~/.bash_profile  # bash
 ```
+
+`KINGSEJONG_PATH`는 저장소 밖에서 `가져오기 "stdlib/..."`를 쓰려면 필요합니다. `stdlib` 폴더가 들어 있는 저장소 경로를 적으세요.
 
 ---
 
@@ -125,17 +128,17 @@ sudo apt install -y \
     pkg-config
 ```
 
-#### 3. 최신 GCC 설치 (Ubuntu 20.04 이하인 경우)
+#### 3. 최신 GCC 설치 (Ubuntu 22.04 이하인 경우)
 
 ```bash
-# GCC 12 설치
+# GCC 13 설치
 sudo add-apt-repository ppa:ubuntu-toolchain-r/test
 sudo apt update
-sudo apt install -y gcc-12 g++-12
+sudo apt install -y gcc-13 g++-13
 
 # 기본 컴파일러로 설정
-sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-12 120
-sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-12 120
+sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-13 130
+sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-13 130
 ```
 
 #### 4. KingSejong 빌드
@@ -170,13 +173,13 @@ sudo dnf install -y \
 **CentOS 8+:**
 ```bash
 sudo dnf install -y \
-    gcc-toolset-12 \
+    gcc-toolset-13 \
     cmake \
     git \
     make
 
-# GCC 12 활성화
-scl enable gcc-toolset-12 bash
+# GCC 13 활성화
+scl enable gcc-toolset-13 bash
 ```
 
 #### 2. KingSejong 빌드
@@ -305,7 +308,7 @@ ctest --output-on-failure
 
 ## 설치 확인
 
-설치가 완료되면 다음을 테스트하세요:
+설치가 완료되면 다음을 테스트하세요. 이 절의 명령은 모두 `build` 폴더에서 실행합니다.
 
 ### 1. 버전 확인
 
@@ -319,7 +322,8 @@ ctest --output-on-failure
 
 **예상 출력:**
 ```
-KingSejong v0.1.0
+KingSejong v<버전>
+Build: <빌드한 날짜와 시각>
 ```
 
 ### 2. REPL 실행
@@ -334,8 +338,9 @@ KingSejong v0.1.0
 
 **예상 출력:**
 ```
-KingSejong REPL v0.1.0
-명령어: .exit 종료 | .help 도움말 | .clear 초기화 | .vars 변수목록
+KingSejong v<버전>
+대화형 실행 환경 (REPL)
+도움말: .help 또는 .도움말, 종료: .exit 또는 Ctrl+D
 
 >>>
 ```
@@ -346,10 +351,13 @@ KingSejong REPL v0.1.0
 안녕하세요!
 
 >>> x = 10 + 20
+30
+
 >>> 출력(x)
 30
 
 >>> .exit
+안녕히 가세요!
 ```
 
 ### 3. 예제 실행
@@ -364,7 +372,8 @@ KingSejong REPL v0.1.0
 
 **예상 출력:**
 ```
-안녕, KingSejong!
+안녕하세요, KingSejong!
+한글로 프로그래밍하는 자연스러운 언어
 ```
 
 ### 4. 테스트 스위트 실행
@@ -375,7 +384,7 @@ ctest --output-on-failure
 
 **예상 출력:**
 ```
-100% tests passed, 0 tests failed out of 330+
+100% tests passed, 0 tests failed out of <테스트 수>
 ```
 
 ---
@@ -403,9 +412,9 @@ The compiler does not support C++23
 
 **해결 (Linux):**
 ```bash
-# GCC 12+ 설치
-sudo apt install gcc-12 g++-12  # Ubuntu/Debian
-sudo dnf install gcc-toolset-12  # Fedora/CentOS
+# GCC 13+ 설치
+sudo apt install gcc-13 g++-13  # Ubuntu/Debian
+sudo dnf install gcc-toolset-13  # Fedora/CentOS
 ```
 
 **해결 (macOS):**
@@ -425,10 +434,14 @@ Failed to download GoogleTest
 ```
 
 **해결:**
+
+CMake 설정은 GoogleTest와 nlohmann/json을 내려받습니다. 받을 수 없는 환경에서는 미리 받아 둔 폴더를 알려 주세요.
+
 ```bash
-# 수동으로 GoogleTest 설치 후 빌드 재시도
+# 받을 수 있는 곳에서 두 저장소를 받아 온다. 태그는 CMakeLists.txt 의 FetchContent_Declare 와 같게 한다
 cd build
-cmake .. -DBUILD_TESTING=OFF  # 테스트 비활성화
+cmake .. -DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/path/to/googletest \
+         -DFETCHCONTENT_SOURCE_DIR_JSON=/path/to/json
 make -j4
 ```
 

@@ -1,0 +1,6 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+더하기(합계, 점수)
+--- stdout

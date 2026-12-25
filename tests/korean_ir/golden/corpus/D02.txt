@@ -1,0 +1,7 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+목록을 정렬한다
+출력(목록)
+--- stdout

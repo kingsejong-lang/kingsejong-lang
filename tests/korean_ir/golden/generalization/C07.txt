@@ -1,0 +1,13 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: pass
+--- ksj
+점수들 = [30, 10, 20]
+점수들 각각에 대해 점수로 {
+    출력(점수)
+}
+--- stdout
+30
+10
+20

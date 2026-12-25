@@ -1,0 +1,10 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: pass
+--- ksj
+문구 = "hello world"
+_직전결과 = 문구를 대문자로 변환한다
+출력(_직전결과)
+--- stdout
+HELLO WORLD

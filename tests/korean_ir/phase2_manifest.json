@@ -1,5 +1,5 @@
 {
-  "schema": "scripts/korean_ir_spike/schema.json",
+  "schema": "stdlib/korean_ir/schema.json",
   "corpus": "scripts/korean_ir_spike/corpus.json",
   "gates": {
     "V8": {

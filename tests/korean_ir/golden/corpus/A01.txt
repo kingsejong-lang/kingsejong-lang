@@ -1,0 +1,6 @@
+outcome: COMPILED
+run: ok
+vm: same
+--- ksj
+철수_사과 = 5  # 단위: 개
+--- stdout

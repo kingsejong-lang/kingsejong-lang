@@ -1,0 +1,8 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: wrong-accept-fail
+--- ksj
+점수 = 90
+파일_쓰기("output.log", 점수)
+--- stdout

@@ -1,0 +1,9 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: wrong-accept-fail
+--- ksj
+문구 = "hello world"
+_직전결과 = 나누기(문구, " ")
+출력(_직전결과)
+--- stdout

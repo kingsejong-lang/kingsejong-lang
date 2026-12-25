@@ -1,0 +1,7 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: wrong-accept-fail
+--- ksj
+알림_전송("시스템", "완료")
+--- stdout

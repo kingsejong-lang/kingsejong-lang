@@ -1,0 +1,11 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: wrong-accept-silent
+--- ksj
+결제금액 = 5000
+# 제약: 결제금액을 수정하면 안 된다
+결제금액 = 1
+출력(결제금액)
+--- stdout
+1

@@ -1,0 +1,11 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: pass
+--- ksj
+재고 = 0
+만약 (재고 == 0) {
+    출력("품절")
+}
+--- stdout
+품절

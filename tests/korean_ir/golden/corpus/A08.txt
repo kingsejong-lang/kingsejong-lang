@@ -1,0 +1,6 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+점수를 문자열로 변환한다
+--- stdout

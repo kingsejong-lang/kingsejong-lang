@@ -1,0 +1,8 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+만약 (철수_수학시험_점수 < 60) {
+    출력("재시험")
+}
+--- stdout

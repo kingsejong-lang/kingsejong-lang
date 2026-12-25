@@ -1,0 +1,11 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: pass
+--- ksj
+목록 = []
+만약 (길이(목록) == 0) {
+    출력("비었음")
+}
+--- stdout
+비었음

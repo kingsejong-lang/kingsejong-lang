@@ -1,0 +1,7 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: wrong-accept-silent
+--- ksj
+# 제약: 고객에게 메일을 보내지 않는다
+--- stdout

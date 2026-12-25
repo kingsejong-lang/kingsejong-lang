@@ -335,3 +335,10 @@ jobs:
       run: |
         python3 benchmarks/regression_test.py \
           --base "$RUNNER_TEMP/base/build/bin/kingsejong" --head build/bin/kingsejong
+
+    - name: Measure runner noise (temporary, reverted before merge)
+      run: |
+        for i in $(seq 20); do
+          echo "== $i"
+          python3 benchmarks/regression_test.py --base build/bin/kingsejong --head build/bin/kingsejong || echo "exit code $?"
+        done

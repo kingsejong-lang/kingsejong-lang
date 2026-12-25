@@ -72,6 +72,7 @@ set(LIB_SOURCES
     src/lsp/DiagnosticsProvider.cpp
     src/lsp/SymbolTable.cpp
     src/lsp/SymbolCollector.cpp
+    src/lsp/RenamePlanner.cpp
     src/lsp/LspUtils.cpp
     src/linter/Linter.cpp
     src/linter/Rule.cpp

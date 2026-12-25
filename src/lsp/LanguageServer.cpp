@@ -6,11 +6,13 @@
  */
 
 #include "lsp/LanguageServer.h"
+#include "lsp/RenamePlanner.h"
 #include "lsp/SymbolCollector.h"
 #include "version/Version.h"
 #include "lsp/LspUtils.h"
 #include "lexer/Lexer.h"
 #include "parser/Parser.h"
+#include <algorithm>
 #include <stdexcept>
 #include <optional>
 #include <sstream>
@@ -19,6 +21,17 @@
 
 namespace kingsejong {
 namespace lsp {
+
+namespace {
+
+/// 올바른 요청이지만 처리할 수 없을 때 던진다. what() 이 사용자에게 보일 이유다
+class RequestFailedError : public std::runtime_error
+{
+public:
+    using std::runtime_error::runtime_error;
+};
+
+} // namespace
 
 LanguageServer::LanguageServer()
     : initialized_(false)
@@ -200,6 +213,12 @@ nlohmann::json LanguageServer::handleRequest(const nlohmann::json& request)
             try {
                 nlohmann::json result = handleTextDocumentRename(params);
                 return jsonRpc_.createResponse(request["id"], result);
+            } catch (const RequestFailedError& e) {
+                return jsonRpc_.createError(
+                    request["id"],
+                    JsonRpc::RequestFailed,
+                    e.what()
+                );
             } catch (const std::exception& e) {
                 return jsonRpc_.createError(
                     request["id"],
@@ -378,20 +397,7 @@ void LanguageServer::handleTextDocumentDidOpen(const nlohmann::json& params)
     // 구문 진단을 클라이언트에 보낸다
     queueDiagnostics(uri);
 
-    // 심볼 테이블 업데이트
-    try {
-        lexer::Lexer lexer(text);
-        parser::Parser parser(lexer);
-        auto program = parser.parseProgram();
-
-        if (program) {
-            symbolTable_.clear();  // 기존 심볼 제거
-            SymbolCollector collector(symbolTable_);
-            collector.collect(program.get(), uri, text);
-        }
-    } catch (const std::exception& e) {
-        // 파싱 에러는 무시 (진단에서 처리됨)
-    }
+    indexDocument(uri, text);
 }
 
 void LanguageServer::handleTextDocumentDidChange(const nlohmann::json& params)
@@ -434,20 +440,7 @@ void LanguageServer::handleTextDocumentDidChange(const nlohmann::json& params)
     // 구문 진단을 클라이언트에 보낸다
     queueDiagnostics(uri);
 
-    // 심볼 테이블 업데이트
-    try {
-        lexer::Lexer lexer(newText);
-        parser::Parser parser(lexer);
-        auto program = parser.parseProgram();
-
-        if (program) {
-            symbolTable_.clear();  // 기존 심볼 제거
-            SymbolCollector collector(symbolTable_);
-            collector.collect(program.get(), uri, newText);
-        }
-    } catch (const std::exception& e) {
-        // 파싱 에러는 무시 (진단에서 처리됨)
-    }
+    indexDocument(uri, newText);
 }
 
 void LanguageServer::handleTextDocumentDidClose(const nlohmann::json& params)
@@ -467,6 +460,30 @@ void LanguageServer::handleTextDocumentDidClose(const nlohmann::json& params)
 
     // 문서 닫기
     documentManager_.closeDocument(uri);
+    symbols_.erase(uri);
+}
+
+const SymbolTable& LanguageServer::symbolsOf(const std::string& uri) const
+{
+    static const SymbolTable empty;
+    auto it = symbols_.find(uri);
+    return it == symbols_.end() ? empty : it->second;
+}
+
+void LanguageServer::indexDocument(const std::string& uri, const std::string& text)
+{
+    SymbolTable table;
+    try {
+        lexer::Lexer lexer(text);
+        parser::Parser parser(lexer);
+        if (auto program = parser.parseProgram()) {
+            SymbolCollector collector(table);
+            collector.collect(program.get(), uri, text);
+        }
+    } catch (const std::exception&) {
+        // 구문 오류는 진단이 알린다. 전에 만든 표는 위치가 지금 본문과 맞지 않으므로 남기지 않는다
+    }
+    symbols_[uri] = std::move(table);
 }
 
 nlohmann::json LanguageServer::handleTextDocumentCompletion(const nlohmann::json& params)
@@ -607,7 +624,7 @@ namespace {
 
 /// LSP 위치(0-based 줄, UTF-16 문자)에 있는 식별자가 가리키는 심볼.
 /// 식별자의 시작 위치를 심볼 테이블의 정의·참조 위치와 맞춰 찾으므로, 같은 이름이 여러
-/// 스코프에 있어도 커서가 놓인 바로 그 심볼이 나온다. 위치로 못 찾으면 이름으로 찾는다.
+/// 스코프에 있어도 커서가 놓인 바로 그 심볼이 나온다. 이름이 같다는 것만으로는 찾지 않는다.
 std::optional<Symbol> symbolAtPosition(const SymbolTable& table, const std::string& uri,
                                        const std::string& content, int line, int character)
 {
@@ -620,16 +637,28 @@ std::optional<Symbol> symbolAtPosition(const SymbolTable& table, const std::stri
     if (byteOffset >= text.length()) {
         return std::nullopt;
     }
-    std::string word = extractWordAtOffset(text, byteOffset);
+    const std::string word = extractWordAtOffset(text, byteOffset);
     if (word.empty()) {
         return std::nullopt;
     }
     size_t start = wordStartOffset(text, byteOffset);
     Location at(line + 1, byteColumnToUtf16(text, static_cast<int>(start) + 1) + 1, uri);
-    if (auto found = table.findSymbolAtLocation(at)) {
+
+    auto found = table.findSymbolAtLocation(at);
+    // 낱말은 이름 뒤에 조사가 붙은 것일 수 있다 ("행이")
+    auto isNamed = [&word](const Symbol& symbol) { return word.rfind(symbol.name, 0) == 0; };
+    if (!found || isNamed(*found) || found->definitionLocation == at) {
         return found;
     }
-    return table.findSymbol(word);
+    // 문자열 보간 안의 이름은 참조 위치가 첫 줄로 적혀서 첫 줄에 있는 다른 이름의 자리와 겹친다
+    for (const auto& symbol : table.getAllSymbols()) {
+        const auto& references = symbol.references;
+        if (isNamed(symbol) && (symbol.definitionLocation == at ||
+                                std::find(references.begin(), references.end(), at) != references.end())) {
+            return symbol;
+        }
+    }
+    return std::nullopt;
 }
 
 nlohmann::json rangeOf(const Location& location, const std::string& name)
@@ -668,7 +697,7 @@ nlohmann::json LanguageServer::handleTextDocumentDefinition(const nlohmann::json
         throw std::runtime_error("Document not found: " + uri);
     }
 
-    auto symbol = symbolAtPosition(symbolTable_, uri, doc->content, position["line"], position["character"]);
+    auto symbol = symbolAtPosition(symbolsOf(uri), uri, doc->content, position["line"], position["character"]);
     if (!symbol.has_value()) {
         return nullptr;
     }
@@ -713,6 +742,7 @@ nlohmann::json LanguageServer::handleTextDocumentHover(const nlohmann::json& par
 
     // 커서 위치에서 심볼 이름 추출
     const std::string& content = doc->content;
+    const SymbolTable& table = symbolsOf(uri);
 
     // 줄 가져오기
     auto lines = splitLines(content);
@@ -736,7 +766,7 @@ nlohmann::json LanguageServer::handleTextDocumentHover(const nlohmann::json& par
 
     // 스코프 감지 (definition과 동일한 로직)
     std::string currentScope = "global";
-    auto allFunctions = symbolTable_.getAllSymbolsByKind(SymbolKind::Function);
+    auto allFunctions = table.getAllSymbolsByKind(SymbolKind::Function);
 
     for (const auto& func : allFunctions) {
         int funcDefLine = func.definitionLocation.line - 1;
@@ -778,12 +808,12 @@ nlohmann::json LanguageServer::handleTextDocumentHover(const nlohmann::json& par
     // 현재 스코프에서 먼저 찾기
     std::optional<Symbol> symbol;
     if (currentScope != "global") {
-        symbol = symbolTable_.findSymbolInScope(symbolName, currentScope);
+        symbol = table.findSymbolInScope(symbolName, currentScope);
     }
 
     // 로컬에서 못 찾으면 전역에서 찾기
     if (!symbol.has_value()) {
-        symbol = symbolTable_.findSymbol(symbolName);
+        symbol = table.findSymbol(symbolName);
     }
 
     if (!symbol.has_value()) {
@@ -805,7 +835,7 @@ nlohmann::json LanguageServer::handleTextDocumentHover(const nlohmann::json& par
             // 매개변수 목록 찾기
             {
                 std::vector<std::string> params;
-                auto paramSymbols = symbolTable_.getAllSymbolsByKind(SymbolKind::Parameter);
+                auto paramSymbols = table.getAllSymbolsByKind(SymbolKind::Parameter);
 
                 for (const auto& param : paramSymbols) {
                     if (param.scope == "함수:" + symbol->name) {
@@ -874,7 +904,7 @@ nlohmann::json LanguageServer::handleTextDocumentReferences(const nlohmann::json
         throw std::runtime_error("Document not found: " + uri);
     }
 
-    auto symbol = symbolAtPosition(symbolTable_, uri, doc->content, position["line"], position["character"]);
+    auto symbol = symbolAtPosition(symbolsOf(uri), uri, doc->content, position["line"], position["character"]);
     if (!symbol.has_value()) {
         return nlohmann::json::array();
     }
@@ -929,16 +959,21 @@ nlohmann::json LanguageServer::handleTextDocumentRename(const nlohmann::json& pa
         throw std::runtime_error("Document not found: " + uri);
     }
 
-    auto symbol = symbolAtPosition(symbolTable_, uri, doc->content, position["line"], position["character"]);
+    const SymbolTable& table = symbolsOf(uri);
+    auto symbol = symbolAtPosition(table, uri, doc->content, position["line"], position["character"]);
+    // 구문 오류 때문에 심볼을 찾지 못했을 수 있다. 그때는 결과 없음이 아니라 이유를 알린다
+    const RenamePlan plan = symbol ? planRename(doc->content, uri, table, *symbol, newName)
+                                   : RenamePlan{{}, syntaxProblem(doc->content)};
+    if (!plan.problem.empty()) {
+        throw RequestFailedError("이름을 바꾸지 않았습니다: " + plan.problem);
+    }
     if (!symbol.has_value()) {
         return nullptr;
     }
 
-    // 정의와 참조를 모두 바꾼다. 다른 스코프의 같은 이름은 다른 심볼이라 건드리지 않는다.
     nlohmann::json edits = nlohmann::json::array();
-    edits.push_back({{"range", rangeOf(symbol->definitionLocation, symbol->name)}, {"newText", newName}});
-    for (const auto& ref : symbol->references) {
-        edits.push_back({{"range", rangeOf(ref, symbol->name)}, {"newText", newName}});
+    for (const auto& place : plan.edits) {
+        edits.push_back({{"range", rangeOf(place, symbol->name)}, {"newText", newName}});
     }
     return {{"changes", {{uri, edits}}}};
 }

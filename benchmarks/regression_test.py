@@ -37,6 +37,7 @@ class Verdict(NamedTuple):
     status: str  # 통과, 실패, 건너뜀
     detail: str
     ratio: float | None = None
+    base_failures: int = 0  # 비교에서 뺀 기준 쪽의 실패한 실행 수
 
 
 def run(command: list[str]) -> Run:
@@ -87,16 +88,19 @@ def measure(base: list[str], head: list[str], runs: int) -> Verdict:
         return Verdict("실패", reason)
     if len({r.output for r in head_runs}) > 1:
         return Verdict("실패", "변경 실행 파일의 출력이 실행마다 다릅니다")
-    if reason := failure("기준", base_runs):
-        return Verdict("건너뜀", reason)
-    if {r.output for r in base_runs} != {head_runs[0].output}:
-        return Verdict("실패", "두 실행 파일의 출력이 다릅니다")
+    # 기준 쪽은 한 번도 성공하지 못했을 때만 건너뛴다. 가끔 실패하는 동안 들어온 회귀를 놓치지 않기 위해서다.
+    passed = [r for r in base_runs if r.code == 0]
+    failures = len(base_runs) - len(passed)
+    if not passed:
+        return Verdict("건너뜀", failure("기준", base_runs), base_failures=failures)
+    if {r.output for r in passed} != {head_runs[0].output}:
+        return Verdict("실패", "두 실행 파일의 출력이 다릅니다", base_failures=failures)
 
-    before = statistics.median(r.seconds for r in base_runs)
+    before = statistics.median(r.seconds for r in passed)
     after = statistics.median(r.seconds for r in head_runs)
     if before <= 0:
-        return Verdict("실패", "기준 실행 파일의 CPU 시간이 0 이라 비교할 수 없습니다")
-    return Verdict("통과", f"{before * 1000:.1f}ms -> {after * 1000:.1f}ms", after / before)
+        return Verdict("실패", "기준 실행 파일의 CPU 시간이 0 이라 비교할 수 없습니다", base_failures=failures)
+    return Verdict("통과", f"{before * 1000:.1f}ms -> {after * 1000:.1f}ms", after / before, failures)
 
 
 def compare(base: list[str], head: list[str], runs: int, max_ratio: float) -> Verdict:
@@ -105,10 +109,10 @@ def compare(base: list[str], head: list[str], runs: int, max_ratio: float) -> Ve
     if first.ratio is None or first.ratio <= max_ratio:
         return first
     second = measure(base, head, runs * 2)
-    if second.ratio is None:
-        return second
-    status = "실패" if second.ratio > max_ratio else "통과"
-    return Verdict(status, f"{second.detail}  (처음 {first.ratio:.2f}배)", second.ratio)
+    # 다시 잰 비율이 없으면(기준 쪽이 이번에는 모두 실패한 경우도) 처음에 넘은 선을 물릴 근거가 없다
+    status = "통과" if second.ratio is not None and second.ratio <= max_ratio else "실패"
+    return Verdict(status, f"{second.detail}  (처음 {first.ratio:.2f}배)", second.ratio,
+                   first.base_failures + second.base_failures)
 
 
 def pad(text: str, width: int) -> str:
@@ -176,7 +180,10 @@ def main(argv: list[str] | None = None) -> int:
         verdict = compare([args.base, *flags, str(program)], [args.head, *flags, str(program)],
                           args.runs, args.max_ratio)
         ratio = "-" if verdict.ratio is None else f"{verdict.ratio:.2f}배"
-        report(f"{pad(verdict.status, 6)}{pad(name, 22)}{pad(ratio, 8)}{verdict.detail}")
+        detail = verdict.detail
+        if verdict.base_failures and verdict.status != "건너뜀":
+            detail += f"  (기준 쪽 {verdict.base_failures}번 실패)"
+        report(f"{pad(verdict.status, 6)}{pad(name, 22)}{pad(ratio, 8)}{detail}")
         statuses.append(verdict.status)
 
     failed, skipped = statuses.count("실패"), statuses.count("건너뜀")

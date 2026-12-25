@@ -12,12 +12,14 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import itertools
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -225,13 +227,69 @@ class GateTest(FakeExecutables):
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()),
                          ["base", "base.calls", "cases", "head", "head.calls"])
 
-    def run_main(self, gate, body: str = ""):
+    def run_main(self, gate, body: str = "", runs: int = 1):
         """실제로 만들기 어려운 상황은 도구를 모듈로 읽어 바꾼 뒤 이 프로세스에서 실행한다."""
-        fake, out = self.fake("fake", body), io.StringIO()
+        base, head, out = self.fake("base", body), self.fake("head", body), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), mock.patch.dict(os.environ):
             os.environ.pop("GITHUB_STEP_SUMMARY", None)
-            code = gate.main(["--base", str(fake), "--head", str(fake), "--cases", str(self.cases), "--runs", "1"])
+            code = gate.main(["--base", str(base), "--head", str(head), "--cases", str(self.cases),
+                              "--runs", str(runs)])
         return code, out.getvalue()
+
+    def judge(self, base: list, head: list, base_output: bytes = b"42"):
+        """세 번씩 재는 동안 양쪽이 쓴 CPU 시간(초)을 차례로 정해 주고 판정을 본다. None 은 실패한 실행이다.
+
+        다시 잴 때는 여섯 번을 더 실행한다. 값이 모자라면 처음부터 되풀이한다.
+        """
+        self.programs("loop.ast.ksj")
+        gate = load_gate()
+        seconds = {"base": itertools.cycle(base), "head": itertools.cycle(head)}
+        outputs = {"base": base_output, "head": b"42"}
+
+        def run(command):
+            side = Path(command[0]).name
+            value = next(seconds[side])
+            return gate.Run(3, b"", 0.001) if value is None else gate.Run(0, outputs[side], value)
+
+        gate.run = run
+        return self.run_main(gate, runs=3)
+
+    def test_ratio_is_median_over_median(self):
+        # 최솟값, 최댓값, 평균을 어느 쪽에 써도 다른 숫자가 나온다
+        code, out = self.judge([0.1, 0.2, 0.9], [0.1, 0.3, 1.0])
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"실패  loop \(평가기\) +1\.50배 +200\.0ms -> 300\.0ms  \(처음 1\.50배\)\n")
+
+    def test_counts_user_and_system_time(self):
+        gate, wait4 = load_gate(), os.wait4
+
+        def fixed_usage(pid, options):
+            pid, status, _ = wait4(pid, options)
+            return pid, status, types.SimpleNamespace(ru_utime=0.25, ru_stime=0.5)
+
+        with mock.patch.object(os, "wait4", fixed_usage):
+            self.assertEqual(gate.run([str(self.fake("fake", cpu=0))]).seconds, 0.75)
+
+    def test_base_that_fails_sometimes_is_still_compared(self):
+        # 실패한 실행의 짧은 시간과 빈 출력은 비교에 넣지 않는다
+        with self.subTest("느려진 변경"):
+            code, out = self.judge([None, 0.1, 0.1], [0.3])
+            self.assertEqual((code, self.rows(out)), (1, [("실패", "loop (평가기)")]), out)
+            self.assertRegex(out, r"3\.00배 +100\.0ms -> 300\.0ms  \(처음 3\.00배\)  \(기준 쪽 3번 실패\)\n")
+        with self.subTest("속도가 같은 변경"):
+            code, out = self.judge([0.1, None, None], [0.1])
+            self.assertEqual((code, self.rows(out)), (0, [("통과", "loop (평가기)")]), out)
+            self.assertRegex(out, r"100\.0ms -> 100\.0ms  \(기준 쪽 2번 실패\)\n")
+        with self.subTest("답이 다른 변경"):
+            code, out = self.judge([None, 0.1, 0.1], [0.1], base_output=b"43")
+            self.assertEqual(code, 1, out)
+            self.assertIn("두 실행 파일의 출력이 다릅니다  (기준 쪽 1번 실패)", out)
+
+    def test_base_that_dies_while_measuring_again_is_not_skipped(self):
+        # 처음에 선을 넘었는데 다시 잴 때 기준이 한 번도 성공하지 못하면 회귀가 아니라고 할 근거가 없다
+        code, out = self.judge([0.1] * 3 + [None] * 6, [0.3])
+        self.assertEqual((code, self.rows(out)), (1, [("실패", "loop (평가기)")]), out)
+        self.assertRegex(out, r"기준 실행 파일이 종료 코드 3 로 끝났습니다  \(처음 3\.00배\)  \(기준 쪽 6번 실패\)\n")
 
     def test_unmeasurable_base_fails(self):
         self.programs("loop.ast.ksj")

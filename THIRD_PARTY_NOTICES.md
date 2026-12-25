@@ -6,6 +6,8 @@ KingSejong 의 배포물에는 아래 프로젝트의 코드가 들어 있다. �
 
 웹 플레이그라운드의 아이콘 글꼴 `codicon.ttf` 는 Microsoft 의 vscode-codicons(https://github.com/microsoft/vscode-codicons)에서 왔고 `monaco-editor` 패키지에 들어 배포된다. 그림은 CC-BY-4.0(https://creativecommons.org/licenses/by/4.0/legalcode), 코드는 MIT 라이선스다.
 
+문서 사이트의 외부 링크 아이콘은 Google 의 material-design-icons(https://github.com/google/material-design-icons)에 있는 `call_made` 이고 VitePress 의 기본 테마에 들어 배포된다. 라이선스는 Apache-2.0 이고 전문은 "Emscripten·musl·LLVM 런타임" 절에 있다.
+
 `scripts/check_third_party.py` 가 이 파일과 실제로 쓰는 의존성을 대조한다. 의존성을 더하거나 버전을 올릴 때의 규칙은 `docs/CONTRIBUTING.md` 에 있다.
 
 ## nlohmann/json 3.11.3
@@ -836,7 +838,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 ## Lucide 아이콘
 
 - 확인 이름: `manual:lucide-icons`
-- 들어가는 곳: 문서 사이트 (VitePress 의 기본 테마가 스타일에 넣은 `.vpi-*` 아이콘)
+- 들어가는 곳: 문서 사이트 (VitePress 의 기본 테마가 스타일에 넣은 `.vpi-*` 아이콘과 코드 블록의 복사 단추 아이콘 `clipboard`, `clipboard-check`)
 - 라이선스: ISC, Feather 에서 온 아이콘은 MIT (https://github.com/lucide-icons/lucide)
 - 원문: 1.96.0 의 `LICENSE`. VitePress 1.6.4 가 나오기 전의 판(0.344.0)에는 저작권 표시가 `Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.` 로 적혀 있다
 

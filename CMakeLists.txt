@@ -82,6 +82,7 @@ set(LIB_SOURCES
     src/linter/rules/ImportOrderRule.cpp
     src/linter/rules/JosaAgreementRule.cpp
     src/formatter/Formatter.cpp
+    src/formatter/CommentWeaver.cpp
     src/profiler/Profiler.cpp
     src/config/ConfigLoader.cpp
     src/morphology/Dictionary.cpp
@@ -217,6 +218,17 @@ if(TEST_SOURCES)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         DISCOVERY_TIMEOUT 120
     )
+
+    # 포매터의 주석 자리 시험을 더 많은 토큰 경계에서 돌린다. 오래 걸려서 테스트 실행 파일을 그냥 돌릴 때는
+    # 일부만 본다. 필터에 맞는 시험이 없으면 googletest 는 성공으로 끝나므로 그 경우를 실패로 바꾼다.
+    add_test(
+        NAME fmt-comment-boundaries
+        COMMAND kingsejong_tests --gtest_filter=CommentPlacementTest.TokenBoundariesOfExamplesAndStdlib
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(fmt-comment-boundaries PROPERTIES
+        ENVIRONMENT "KSJ_FMT_ALL_BOUNDARIES=1"
+        FAIL_REGULAR_EXPRESSION "Running 0 tests")
 endif()
 
 # examples/*.ksj 를 실제 바이너리로 실행해 examples/expected/*.out 과 비교한다.

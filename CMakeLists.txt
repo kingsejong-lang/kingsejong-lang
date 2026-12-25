@@ -349,6 +349,19 @@ add_test(
     COMMAND $<TARGET_FILE:kingsejong> --vm tests/stdlib/libc_rest_test.ksj
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+# SQLite 가 없는 빌드에는 DB_* 내장 함수가 없어 stdlib/db 를 돌릴 수 없다
+if(SQLite3_FOUND)
+    add_test(
+        NAME stdlib-db
+        COMMAND $<TARGET_FILE:kingsejong> tests/stdlib/db_test.ksj
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
+        NAME stdlib-db-vm
+        COMMAND $<TARGET_FILE:kingsejong> --vm tests/stdlib/db_test.ksj
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+endif()
 
 # 설치 규칙
 # 설치된 바이너리가 stdlib 를 찾을 수 있게 위치를 컴파일 시점에 알려 준다

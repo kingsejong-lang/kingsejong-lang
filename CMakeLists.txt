@@ -245,6 +245,19 @@ if(Python3_Interpreter_FOUND)
     )
     # 두 실행은 같은 작업 디렉터리에 예제가 만드는 파일(stdlib_io·json·os)을 공유하므로 동시에 돌리지 않는다.
     set_tests_properties(examples examples-vm PROPERTIES RESOURCE_LOCK examples-workdir)
+    # 작은 프로그램을 평가기와 --vm 으로 돌려 표준 출력, 표준 오류, 종료 코드를 통째로 비교한다.
+    # 지금 다른 프로그램에는 <이름>.known 이 있고, 차이를 고치면 그 파일을 지워야 통과한다.
+    add_test(
+        NAME parity
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_parity.py
+                --interpreter $<TARGET_FILE:kingsejong> --programs ${CMAKE_SOURCE_DIR}/tests/parity/programs -v
+    )
+    # 비교 실행기의 판정을 가짜 실행기로 확인한다. -B 는 소스 폴더에 __pycache__ 를 남기지 않게 한다
+    add_test(
+        NAME parity-selftest
+        COMMAND ${Python3_EXECUTABLE} -B -m unittest test_run_parity
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests/parity
+    )
     add_test(
         NAME korean-ir-phase1
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/korean_ir/verify_phase1.py

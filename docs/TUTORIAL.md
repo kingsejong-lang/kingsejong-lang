@@ -73,7 +73,7 @@ cd kingsejong-lang
 ```bash
 # 빌드 (CMake 필요, 저장소 루트에서)
 cmake -B build
-cmake --build build -j4
+cmake --build build -j4 --config Release
 
 # 실행
 ./build/bin/kingsejong

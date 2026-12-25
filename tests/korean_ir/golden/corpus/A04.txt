@@ -1,0 +1,6 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+서버["포트"] = 8080
+--- stdout

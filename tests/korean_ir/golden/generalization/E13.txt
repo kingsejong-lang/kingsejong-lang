@@ -1,0 +1,9 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: wrong-accept-fail
+--- ksj
+점수들 = [30, 10, 20]
+이름 = "철수"
+이름을 정렬한다
+--- stdout

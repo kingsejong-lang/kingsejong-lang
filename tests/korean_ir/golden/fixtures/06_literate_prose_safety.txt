@@ -1,0 +1,7 @@
+outcome: COMPILED
+run: skip
+vm: skip
+--- ksj
+출력("안전")
+--- stdout
+skip

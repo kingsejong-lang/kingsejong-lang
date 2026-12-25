@@ -1,0 +1,7 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: wrong-accept-silent
+--- ksj
+점수들 = [3]
+--- stdout

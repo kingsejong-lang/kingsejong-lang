@@ -1,0 +1,6 @@
+outcome: IGNORED_PROSE
+run: skip
+vm: skip
+--- ksj
+--- stdout
+skip

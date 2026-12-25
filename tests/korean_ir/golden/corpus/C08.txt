@@ -1,0 +1,6 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+반환 결과
+--- stdout

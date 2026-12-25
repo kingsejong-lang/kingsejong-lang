@@ -1,0 +1,9 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+만약 (철수_국어시험_점수 >= 90) {
+    all_햄버거 = 햄버거_사기(길이(모든_학생))
+    햄버거_전달하기(all_햄버거, 모든_학생)
+}
+--- stdout

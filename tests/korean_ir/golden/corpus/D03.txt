@@ -1,0 +1,7 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+_직전결과 = 평균(목록)
+출력(_직전결과)
+--- stdout

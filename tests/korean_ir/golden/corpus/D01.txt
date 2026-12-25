@@ -1,0 +1,7 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+_직전결과 = 점수들을 정렬한다
+출력(_직전결과)
+--- stdout

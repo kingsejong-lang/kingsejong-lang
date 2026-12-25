@@ -1,0 +1,10 @@
+outcome: COMPILED
+run: skip
+vm: skip
+--- ksj
+# 제약: 파일을 삭제하지 않는다
+대상 = "/tmp/ksj_phase3_sentinel.txt"
+던지다 "제약 위반: 파일을 삭제하지 않는다"
+파일_삭제(대상)
+--- stdout
+skip

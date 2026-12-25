@@ -1,0 +1,10 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: pass
+--- ksj
+# 제약: "log.txt"에 쓰지 않는다
+던지다 "제약 위반: \"log.txt\"에 쓰지 않는다"
+파일_쓰기("log.txt", "x")
+출력("저장됨")
+--- stdout

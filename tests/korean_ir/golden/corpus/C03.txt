@@ -1,0 +1,18 @@
+outcome: COMPILED
+run: ok
+vm: same
+--- ksj
+i가 1부터 10까지 {
+    출력(i)
+}
+--- stdout
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10

@@ -1,0 +1,8 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+만약 ((점수 >= 90) || (출석 >= 100)) {
+    출력("우수")
+}
+--- stdout

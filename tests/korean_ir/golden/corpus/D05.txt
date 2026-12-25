@@ -1,0 +1,7 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+보고서 = "월간리포트"
+_직전결과 = 검증(보고서)
+--- stdout

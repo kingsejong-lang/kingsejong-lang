@@ -1,0 +1,9 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: wrong-accept-fail
+--- ksj
+국어 = 90
+수학 = 80
+총점 = 국어와 수학의 합
+--- stdout

@@ -1,0 +1,8 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: wrong-accept-fail
+--- ksj
+_직전결과 = 더하기(3, 5)
+출력(_직전결과)
+--- stdout

@@ -1,0 +1,12 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: wrong-accept-fail
+--- ksj
+주문들 = [{"품목": "책", "금액": 150}, {"품목": "펜", "금액": 20}]
+주문들 각각에 대해 주문으로 {
+    만약 (금액 >= 100) {
+        출력(주문["품목"])
+    }
+}
+--- stdout

@@ -1,0 +1,13 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: pass
+--- ksj
+점수 = 85
+만약 (점수 >= 90) {
+    출력("A")
+} 아니면 {
+    출력("B")
+}
+--- stdout
+B

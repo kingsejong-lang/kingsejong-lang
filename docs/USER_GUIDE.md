@@ -114,7 +114,7 @@ kingsejong
 ```
 
 ```
-KingSejong v0.5.0
+KingSejong v<버전>
 대화형 실행 환경 (REPL)
 도움말: .help 또는 .도움말, 종료: .exit 또는 Ctrl+D
 
@@ -326,7 +326,7 @@ KingSejong의 가장 독특한 기능입니다. 배열 뒤에 조사(`을`/`를`
 출력(세제곱(3))   # 27
 ```
 
-표준 라이브러리는 `가져오기 "stdlib/math"` 처럼 가져온다. 모듈을 찾는 순서는 가져오는 파일의 디렉토리, 현재 디렉토리, 환경 변수 `KINGSEJONG_PATH` 에 적은 디렉토리다 (`./`, `../` 로 시작하면 앞의 둘만 본다). 같은 모듈을 여러 번 가져와도 한 번만 실행되고, 순환 가져오기는 오류다.
+표준 라이브러리는 `가져오기 "stdlib/math"` 처럼 가져온다. 찾는 순서는 [모듈 경로 해석](LIBRARY_GUIDE.md#모듈-경로-해석) 에 있다. 같은 모듈을 여러 번 가져와도 한 번만 실행되고, 순환 가져오기는 오류다.
 
 ---
 
@@ -346,7 +346,7 @@ myfile.ksj:2:1: 경고 [unused-variable]: 변수 '사용안함'이 선언되었�
 검사 완료: 파일 1개, 오류 0개, 경고 2개
 ```
 
-규칙은 12개다: 미사용 변수·매개변수, 도달 불가능한 코드, 자기 비교, 상수 조건, 빈 블록, 매직 넘버, 변수 가리기, 이름 규칙, 줄 길이, 줄 끝 공백, 상수 선호. 규칙별 설명과 끄는 방법(`.ksjlint.json`)은 [Linter 규칙](LINTER_RULES.md) 과 [설정 파일 가이드](CONFIG_GUIDE.md) 를 본다.
+규칙은 13개다: `unused-variable`(미사용 변수), `dead-code`(도달 불가능한 코드), `no-self-comparison`(자기 비교), `constant-condition`(상수 조건), `empty-block`(빈 블록), `no-magic-number`(매직 넘버), `no-shadowing`(변수 가리기), `no-unused-parameter`(미사용 매개변수), `naming-convention`(이름 규칙), `function-complexity`(함수 복잡도), `unused-import`(미사용 가져오기), `import-order`(가져오기 순서), `josa-agreement`(조사 일치). 규칙별 설명과 끄는 방법(`.ksjlint.json`)은 [Linter 규칙](LINTER_RULES.md) 과 [설정 파일 가이드](CONFIG_GUIDE.md) 를 본다.
 
 ### 2. Formatter
 
@@ -621,12 +621,14 @@ kingsejong workflow --allow-qualitative --mock-qualitative --mock-qualitative-re
 ```ksj
 가져오기 "stdlib/http"
 
-응답 = HTTP_GET("https://api.github.com")
+응답 = HTTP_GET("http://example.com")
 출력(응답_상태(응답))   # 200
 출력(응답_본문(응답))   # 응답 본문 문자열
 
-결과 = HTTP_POST("https://api.example.com", "{\"name\": \"세종\"}")
+결과 = HTTP_POST("http://example.com", "{\"name\": \"세종\"}")
 ```
+
+주소는 `http://` 로 시작해야 한다. `https://` 는 아직 지원하지 않는다.
 
 `HTTP_요청(메서드, URL, 헤더, 본문)` 으로 임의의 요청을 보낸다. 응답은 `[["상태", 코드], ["본문", 내용], ["헤더", 헤더들]]` 형태의 쌍 배열이고, `응답_상태`/`응답_본문`/`성공인가` 가 그 안에서 값을 꺼낸다.
 
@@ -666,11 +668,11 @@ y = "문자열"   # OK: 타입 없이 만든 변수는 동적
 #### 3. "모듈을 찾을 수 없습니다"
 
 ```ksj
-가져오기 "stdlib/io"        # 저장소의 stdlib/ 디렉토리 (현재 디렉토리 또는 KINGSEJONG_PATH 에서 찾는다)
+가져오기 "stdlib/io"        # 저장소의 stdlib/ 디렉토리
 가져오기 "lib/math_utils"   # 가져오는 파일을 기준으로 한 상대 경로, 확장자 없이
 ```
 
-설치하지 않고 저장소 밖에서 실행할 때는 `KINGSEJONG_PATH` 에 저장소 경로를 넣는다: `export KINGSEJONG_PATH=/path/to/kingsejong-lang`.
+찾는 순서는 [모듈 경로 해석](LIBRARY_GUIDE.md#모듈-경로-해석) 에 있다. 설치하지 않고 저장소 밖에서 실행할 때는 `KINGSEJONG_PATH` 에 저장소 경로를 넣는다: `export KINGSEJONG_PATH=/path/to/kingsejong-lang`.
 
 #### 4. 실행 오류 읽는 법
 
@@ -715,7 +717,7 @@ y = "문자열"   # OK: 타입 없이 만든 변수는 동적
 
 2. **함수 호출이 많은 코드는 `--vm` 으로 실행한다**
 
-   바이트코드 VM 은 평가기와 같은 결과를 내면서 재귀·호출이 많은 코드에서 훨씬 빠르다 (피보나치 25 기준 약 20배).
+   바이트코드 VM 은 평가기와 같은 결과를 내면서 재귀·호출이 많은 코드에서 훨씬 빠르다 (피보나치 25 기준 약 20배). 반복문이 대부분인 코드는 빨라지지 않는다 (이중 반복 100만 회의 CPU 시간은 두 실행기가 비슷하다).
 
 3. **큰 자료는 다 쓰고 나면 놓는다**
    ```ksj

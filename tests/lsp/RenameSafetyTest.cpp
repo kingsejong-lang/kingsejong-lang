@@ -447,6 +447,15 @@ TEST_F(RenameSafetyTest, FunctionCalledAfterPossessiveIsAVariable)
     EXPECT_EQ(renameIn("함수 크기(x) { 반환 77 }\n출력([1]의 크기())\n", 0, 3, "부피"), "0:3-5 부피, 1:8-10 부피");
 }
 
+TEST_F(RenameSafetyTest, ParenthesisOnTheNextLineDoesNotCallTheKey)
+{
+    const std::string text = "이름 = 5\n함수 만들기() { 반환 {\"이름\": 7} }\n값 = 만들기()의 이름\n(출력(값))\n출력(이름)\n";
+    EXPECT_EQ(renameIn(text, 0, 0, "성명"), "0:0-2 성명, 4:3-5 성명");
+    EXPECT_EQ(renameIn(text, 2, 11, "성명"), refused("클래스 멤버는 쓰인 곳을 모두 찾을 수 없습니다 ('이름')"));
+    // 괄호를 같은 줄에서 열면 인자가 다음 줄에 있어도 호출이다
+    EXPECT_EQ(renameIn("함수 크기(x, y) { 반환 x + y }\n출력(3의 크기(\n    1))\n", 0, 3, "부피"), "0:3-5 부피, 1:6-8 부피");
+}
+
 // 바깥에 같은 이름이 없으면 함수마다 다른 변수다. 안쪽 함수에서도 같다
 TEST_F(RenameSafetyTest, FunctionsKeepNamesThatNobodyDefinesOutside)
 {
@@ -636,6 +645,25 @@ TEST_F(RenameSafetyTest, RefusesNameBetweenPossessiveAndConversion)
     EXPECT_EQ(renameIn(text, 2, 13, "부피"), expected);
 }
 
+TEST_F(RenameSafetyTest, RefusesParenthesizedNameAfterPossessive)
+{
+    const std::string made = "크기 = 5\n함수 만들기() { 반환 {\"크기\": 1} }\n";
+    const std::string expected = refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('크기', 3줄)");
+    EXPECT_EQ(renameIn(made + "출력(만들기()의 (크기), 크기)\n", 0, 0, "부피"), expected);
+    EXPECT_EQ(renameIn(made + "출력(만들기()의 (크기), 크기)\n", 2, 11, "부피"), expected);
+    EXPECT_EQ(renameIn(made + "출력(만들기()의 ((크기)))\n", 0, 0, "부피"), expected);
+    EXPECT_EQ(renameIn(made + "출력(만들기()의 (크기 + 1))\n", 0, 0, "부피"), expected);
+}
+
+TEST_F(RenameSafetyTest, ParenthesizedNameElsewhereIsAVariable)
+{
+    EXPECT_EQ(renameIn("크기 = 5\n출력((크기), 3을 더하기((크기)))\n함수 더하기(a, b) { 반환 a + b }\n", 0, 0, "부피"),
+              "0:0-2 부피, 1:4-6 부피, 1:17-19 부피");
+    // 의 뒤의 괄호가 부르는 함수의 인자를 여는 것이면 키가 아니다
+    EXPECT_EQ(renameIn("크기 = 5\n함수 더하기(a, b) { 반환 a + b }\n출력(3의 더하기(크기))\n", 0, 0, "부피"),
+              "0:0-2 부피, 2:10-12 부피");
+}
+
 TEST_F(RenameSafetyTest, RefusesNameInAFieldInitializer)
 {
     const std::string text = "합 = 1\n클래스 상자 {\n    공개 정수 수 = 합\n    공개 배열 표 = [길이([합])]\n}\n출력(합)\n";
@@ -653,6 +681,23 @@ TEST_F(RenameSafetyTest, RefusesRedefinedRuntimeName)
     EXPECT_EQ(renameIn("함수 f(길이) { 반환 길이 }\n출력(f(3))\n", 0, 5, "크기"), "0:5-7 크기, 0:14-16 크기");
 }
 
+TEST_F(RenameSafetyTest, RefusesNameComparedByTheRuntimeEvenInsideItsRange)
+{
+    // 실행기는 이 이름들의 글자를 견주므로, 매개변수로 정해져도 바꾸면 다른 뜻이 된다
+    for (const std::string name :
+         {"없음", "변환한다", "바꾼다", "변환하고", "덧붙인다", "덧붙이고", "걸러낸다", "걸러내고", "축약한다", "축약하고",
+          "찾다", "찾고", "정렬한다", "정렬하고", "역순으로_나열한다", "역순으로_나열하고"})
+    {
+        const std::string expected = refused("실행기가 따로 쓰는 이름입니다 ('" + name + "')");
+        EXPECT_EQ(renameIn("함수 f(" + name + ") { 반환 1 }\n", 0, 5, "값"), expected);
+    }
+    EXPECT_EQ(renameIn("함수 f(바꾼다) { 반환 3을 문자열로 바꾼다 }\n출력(f(길이))\n", 0, 23, "값"),
+              refused("실행기가 따로 쓰는 이름입니다 ('바꾼다')"));
+    // 정의가 없어도 같은 이유로 거부한다
+    EXPECT_EQ(renameIn("출력(3을 문자열로 변환한다)\n", 0, 12, "옮긴다"),
+              refused("실행기가 따로 쓰는 이름입니다 ('변환한다')"));
+}
+
 TEST_F(RenameSafetyTest, RefusesNameWithoutADefinition)
 {
     const std::string expected = refused("이 문서에서 정의를 찾을 수 없습니다 ('x')");
@@ -660,8 +705,6 @@ TEST_F(RenameSafetyTest, RefusesNameWithoutADefinition)
     EXPECT_EQ(renameIn("x[0] = 1\n출력(x == 1)\n", 0, 0, "y"), expected);
     // 정의가 다른 함수에만 있어도 이 자리의 정의는 아니다
     EXPECT_EQ(renameIn("함수 f(x) { 반환 x }\n출력(x)\n", 1, 3, "y"), expected);
-    EXPECT_EQ(renameIn("출력(3을 문자열로 변환한다)\n", 0, 12, "옮긴다"),
-              refused("이 문서에서 정의를 찾을 수 없습니다 ('변환한다')"));
 }
 
 // 대입 말고도 이름을 정의하는 곳이 있다: 초깃값 없는 선언, 함수, 클래스
@@ -794,6 +837,34 @@ TEST_F(RenameModuleTest, AllowsLocalNamesOfModuleFunctions)
     // 매개변수는 모듈의 이름과 같아도 이 함수의 것이다
     EXPECT_EQ(renameBeside("가져오기 \"m\"\n함수 f(총합) { 반환 총합 }\n", 1, 5, "값"),
               "main.ksj 1:5-7 값, main.ksj 1:14-16 값");
+}
+
+TEST_F(RenameModuleTest, RefusesNamesThatAnImportInTheirRangeOverwrites)
+{
+    const std::string expected = refused("가져온 모듈에 있는 이름입니다 ('총합')");
+    EXPECT_EQ(renameBeside("함수 f(총합) {\n    가져오기 \"m\"\n    반환 총합\n}\n출력(f(1))\n", 0, 5, "값"), expected);
+    EXPECT_EQ(renameBeside("함수 f() {\n    정수 총합 = 1\n    가져오기 \"m\"\n    반환 총합\n}\n", 1, 7, "값"), expected);
+    EXPECT_EQ(renameBeside("총합가 1부터 2까지 {\n    가져오기 \"m\"\n    출력(총합)\n}\n", 0, 0, "값"), expected);
+    EXPECT_EQ(renameBeside("시도 { 던지다 \"x\" } 오류 (총합) {\n    가져오기 \"m\"\n    출력(총합)\n}\n", 0, 19, "값"),
+              expected);
+    // 안쪽 함수나 블록의 가져오기도 범위 안이다
+    EXPECT_EQ(renameBeside("함수 f(총합) {\n    만약 (참) {\n        가져오기 \"m\"\n    }\n    반환 총합\n}\n", 0, 5, "값"),
+              expected);
+    EXPECT_EQ(renameBeside("함수 f(총합) {\n    함수 g() { 가져오기 \"m\" }\n    반환 총합\n}\n", 0, 5, "값"), expected);
+}
+
+TEST_F(RenameModuleTest, ImportOutsideTheRangeDoesNotOverwriteItsNames)
+{
+    // 뒤에 있는 가져오기, 다른 함수의 가져오기, 감싼 함수의 가져오기는 이 매개변수를 덮어쓰지 않는다
+    EXPECT_EQ(renameBeside("함수 f(총합) { 반환 총합 }\n가져오기 \"m\"\n", 0, 5, "값"),
+              "main.ksj 0:5-7 값, main.ksj 0:14-16 값");
+    EXPECT_EQ(renameBeside("함수 g() { 가져오기 \"m\" }\n함수 f(총합) { 반환 총합 }\n", 1, 5, "값"),
+              "main.ksj 1:5-7 값, main.ksj 1:14-16 값");
+    EXPECT_EQ(renameBeside("함수 g() {\n    가져오기 \"m\"\n    함수 f(총합) { 반환 총합 }\n}\n", 2, 9, "값"),
+              "main.ksj 2:9-11 값, main.ksj 2:18-20 값");
+    // 모듈에 없는 이름은 범위 안에서 가져와도 그대로다
+    EXPECT_EQ(renameBeside("함수 f(합) {\n    가져오기 \"m\"\n    반환 합\n}\n", 0, 5, "값"),
+              "main.ksj 0:5-6 값, main.ksj 2:7-8 값");
 }
 
 TEST_F(RenameModuleTest, ReadsModulesImportedByTheModule)

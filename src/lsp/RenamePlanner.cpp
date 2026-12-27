@@ -12,6 +12,7 @@
 #include "semantic/SemanticAnalyzer.h"
 #include <algorithm>
 #include <cctype>
+#include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -220,10 +221,11 @@ public:
                (inClassBody(i) && (before == TokenType::HAMSU || isTypeWord(before)));
     }
 
-    /// 변수인지 아닌지 정할 수 없는 자리인가: "d의 크기로 변환한다", 필드의 초깃값
+    /// 변수인지 아닌지 정할 수 없는 자리인가: "d의 크기로 변환한다", "d의 (크기)", 필드의 초깃값
     bool isUncertain(size_t i) const
     {
-        return (type(i - 1) == TokenType::JOSA_UI && isRo(type(i + 1))) || (inFieldInitializer(i) && !isMember(i));
+        return (type(i - 1) == TokenType::JOSA_UI && isRo(type(i + 1))) || opensPossessedGroup(i) ||
+               (inFieldInitializer(i) && !isMember(i));
     }
 
     /// 이 함수의 매개변수인가
@@ -258,12 +260,37 @@ public:
                            [&](const Function& function) { return isParameter(function, i); });
     }
 
+    /// begin 부터 end 까지에 가져오기가 있는가. 가져오기는 그 자리의 환경에 있는 같은 이름을 덮어쓴다
+    bool importsBetween(size_t begin, size_t end) const
+    {
+        return std::any_of(tokens_.begin() + static_cast<std::ptrdiff_t>(begin),
+                           tokens_.begin() + static_cast<std::ptrdiff_t>(end),
+                           [](const Token& token) { return token.type == TokenType::GAJYEOOGI; });
+    }
+
     /// 괄호의 짝. 괄호가 아니면 NONE
     size_t partner(size_t i) const { return i < partner_.size() ? partner_[i] : NONE; }
 
 private:
     /// "사람의 크기()" 는 함수 크기를 부르고, "사람의 크기로 변환한다" 는 그럴 수도 있다
-    bool isPossessiveCall(size_t i) const { return type(i + 1) == TokenType::LPAREN || isRo(type(i + 1)); }
+    bool isPossessiveCall(size_t i) const { return isCalled(i) || isRo(type(i + 1)); }
+
+    /// 바로 뒤의 '(' 가 이 이름을 부르는가. 파서(parseExpression)는 다음 줄의 '(' 를 새 문장으로 읽는다
+    bool isCalled(size_t i) const
+    {
+        return type(i + 1) == TokenType::LPAREN && tokens_[i].location.line >= tokens_[i + 1].location.line;
+    }
+
+    /// '의' 뒤에 이어진 여는 괄호 바로 다음인가. "사람의 (크기)" 는 키이고 "사람의 (크기 + 1)" 은 아니지만 나누지 않는다
+    bool opensPossessedGroup(size_t i) const
+    {
+        size_t first = i;
+        while (type(first - 1) == TokenType::LPAREN)
+        {
+            --first;
+        }
+        return first != i && type(first - 1) == TokenType::JOSA_UI;
+    }
 
     bool inClassBody(size_t i) const { return classBodies_.count(parent_[i]) > 0; }
 
@@ -484,7 +511,7 @@ std::vector<Owner> findOwners(const TokenTree& tree, const std::vector<size_t>& 
 struct NameGroup
 {
     std::vector<size_t> uses;
-    bool owned;  // 한 범위 안에서 정해지는 이름인가. 아니면 바깥 환경에서 온 것일 수 있다
+    std::optional<Owner> owner;  // 이 이름이 정해지는 범위. 없으면 바깥 환경에서 온 것일 수 있다
 };
 
 NameGroup findGroup(const TokenTree& tree, size_t cursor)
@@ -519,7 +546,7 @@ NameGroup findGroup(const TokenTree& tree, size_t cursor)
     keep([&](size_t use) { return ownerOf(use) == owner; });
     if (owner)
     {
-        return {uses, true};
+        return {uses, *owner};
     }
 
     // 함수 밖에 이 이름이 없으면 함수마다 다른 변수다. 커서가 든 함수만 남기고 그 안쪽 함수에서 되풀이한다
@@ -541,7 +568,7 @@ NameGroup findGroup(const TokenTree& tree, size_t cursor)
         keep([&](size_t use) { return functionAround(use) == around; });
         ++depth;
     }
-    return {uses, false};
+    return {uses, std::nullopt};
 }
 
 // ============================================================================
@@ -611,15 +638,15 @@ bool isBuiltin(const std::string& name)
     return semantic::SemanticAnalyzer().isBuiltinFunction(name);
 }
 
-/// 실행기가 따로 쓰는 이름인가: 내장 함수, 그리고 조사 뒤에서 글자로 견주는 이름
-bool isRuntimeName(const std::string& name)
+/// 실행기가 글자로 견주는 이름인가. 매개변수로 정해져도 "문자열로 바꾼다" 의 동사로 읽힌다
+bool isComparedByRuntime(const std::string& name)
 {
     // 실행기(Evaluator.cpp)가 이름의 글자를 견주는 것과 같은 목록이어야 한다
     static const std::set<std::string> compared = {
         "없음",       "변환한다",   "바꾼다",     "변환하고",         "덧붙인다",          "덧붙이고",
         "걸러낸다",   "걸러내고",   "축약한다",   "축약하고",         "찾다",              "찾고",
         "정렬한다",   "정렬하고",   "역순으로_나열한다", "역순으로_나열하고"};
-    return compared.count(name) > 0 || isBuiltin(name);
+    return compared.count(name) > 0;
 }
 
 /**
@@ -823,7 +850,7 @@ RenamePlan planRename(const std::string& content, const std::string& uri, int li
     name = tokens[cursor].literal;
     const bool keyword = tokens[cursor].type != TokenType::IDENTIFIER;
     const bool member = !keyword && tree.isMember(cursor);
-    const NameGroup group = keyword || member ? NameGroup{{}, true} : findGroup(tree, cursor);
+    const NameGroup group = keyword || member ? NameGroup{} : findGroup(tree, cursor);
     const bool defined = std::any_of(group.uses.begin(), group.uses.end(),
                                      [&tree](size_t use) { return tree.isDefinition(use); });
     if (!keyword && !member && !defined && isBuiltin(name))
@@ -840,7 +867,7 @@ RenamePlan planRename(const std::string& content, const std::string& uri, int li
     {
         return refuse("예약어는 바꿀 수 없습니다" + inQuotes(name));
     }
-    if (isRuntimeName(newName))
+    if (isBuiltin(newName) || isComparedByRuntime(newName))
     {
         return refuse("실행기가 따로 쓰는 이름입니다" + inQuotes(newName));
     }
@@ -870,14 +897,15 @@ RenamePlan planRename(const std::string& content, const std::string& uri, int li
     {
         return refuse("가져온 모듈을 읽을 수 없습니다" + inQuotes(*unreadable));
     }
+    const bool mayBeImported = !group.owner || tree.importsBetween(group.owner->begin, group.owner->end);
     for (const std::string& taken : {newName, name})
     {
-        if (imported.contains(taken) && (taken == newName || !group.owned))
+        if (imported.contains(taken) && (taken == newName || mayBeImported))
         {
             return refuse("가져온 모듈에 있는 이름입니다" + inQuotes(taken));
         }
     }
-    if (!group.owned && defined && isRuntimeName(name))
+    if (isComparedByRuntime(name) || (!group.owner && isBuiltin(name)))
     {
         return refuse("실행기가 따로 쓰는 이름입니다" + inQuotes(name));
     }

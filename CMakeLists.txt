@@ -102,6 +102,7 @@ set(LIB_SOURCES
     src/korean_ir/TextUtil.cpp
     src/korean_ir/SourceMap.cpp
     src/korean_ir/Disambiguator.cpp
+    src/korean_ir/TypoCorrector.cpp
     src/korean_ir/QualitativeRuntime.cpp
 )
 

@@ -9,7 +9,7 @@
 
 #include "common/UTF8Utils.h"
 #include "korean_ir/InflectionNormalizer.h"
-#include "korean_ir/KoreanIRCompiler.h"
+#include "korean_ir/LockEntry.h"
 #include "korean_ir/Sha256.h"
 #include "korean_ir/TextUtil.h"
 

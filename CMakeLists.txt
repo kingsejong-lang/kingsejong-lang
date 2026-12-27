@@ -93,6 +93,8 @@ set(LIB_SOURCES
     src/korean_ir/DomainSchema.cpp
     src/korean_ir/InflectionNormalizer.cpp
     src/korean_ir/KoreanIRCompiler.cpp
+    src/korean_ir/LockEntry.cpp
+    src/korean_ir/ConstraintGuard.cpp
     src/korean_ir/TextUtil.cpp
     src/korean_ir/SourceMap.cpp
     src/korean_ir/Disambiguator.cpp

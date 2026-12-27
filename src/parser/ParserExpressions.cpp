@@ -1,3 +1,8 @@
+/**
+ * @file ParserExpressions.cpp
+ * @brief 표현식 파싱 구현 (리터럴, 전위·중위 연산, 호출, 인덱스)
+ */
+
 #include "Parser.h"
 #include <cerrno>
 #include <cmath>

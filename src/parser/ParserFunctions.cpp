@@ -1,3 +1,8 @@
+/**
+ * @file ParserFunctions.cpp
+ * @brief 함수 리터럴, 비동기 함수, 매개변수 파싱 구현
+ */
+
 #include "Parser.h"
 
 namespace kingsejong {
@@ -207,14 +212,6 @@ std::unique_ptr<Expression> Parser::parseAwaitExpression()
     return expr;
 }
 
-/**
- * @brief 매개변수 리스트 파싱
- *
- * 문법: ( [매개변수1, 매개변수2, ...] )
- *
- * 현재 구현: 타입 없이 이름만 사용 (나중에 타입 추론)
- * 향후 구현: 타입 명시 지원 (정수 x, 문자열 이름)
- */
 bool Parser::readParameterName(std::string& name, std::string* typeName)
 {
     if (typeName)
@@ -255,6 +252,14 @@ bool Parser::readParameterName(std::string& name, std::string* typeName)
     return false;
 }
 
+/**
+ * @brief 매개변수 리스트 파싱
+ *
+ * 문법: ( [매개변수1, 매개변수2, ...] )
+ *
+ * 현재 구현: 타입 없이 이름만 사용 (나중에 타입 추론)
+ * 향후 구현: 타입 명시 지원 (정수 x, 문자열 이름)
+ */
 std::vector<Parameter> Parser::parseParameterList()
 {
     std::vector<Parameter> parameters;

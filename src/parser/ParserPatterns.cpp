@@ -1,3 +1,8 @@
+/**
+ * @file ParserPatterns.cpp
+ * @brief 패턴 매칭 파싱 구현
+ */
+
 #include "Parser.h"
 
 namespace kingsejong {

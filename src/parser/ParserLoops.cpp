@@ -1,3 +1,8 @@
+/**
+ * @file ParserLoops.cpp
+ * @brief 반복문 파싱 구현 (조건 반복, 횟수 반복, 각각, 범위 반복, 반복 제어)
+ */
+
 #include "Parser.h"
 
 namespace kingsejong {

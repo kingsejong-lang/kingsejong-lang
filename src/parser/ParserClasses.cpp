@@ -1,3 +1,8 @@
+/**
+ * @file ParserClasses.cpp
+ * @brief 클래스 선언 파싱 구현 (필드, 메서드, 생성자)
+ */
+
 #include "Parser.h"
 
 namespace kingsejong {
@@ -190,6 +195,16 @@ std::unique_ptr<FieldDeclaration> Parser::parseFieldDeclaration(AccessModifier a
     return field;
 }
 
+/**
+ * @brief 메서드 선언 파싱
+ *
+ * 문법: `[공개|비공개] 함수 <이름>(<매개변수>) { ... }`
+ *
+ * @example
+ * 공개 함수 인사하기() {
+ *     출력("안녕하세요")
+ * }
+ */
 std::unique_ptr<MethodDeclaration> Parser::parseMethodDeclaration(AccessModifier access)
 {
     auto startLoc = curToken_.location;  // "함수" 키워드 위치 저장

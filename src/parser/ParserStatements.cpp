@@ -1,3 +1,8 @@
+/**
+ * @file ParserStatements.cpp
+ * @brief 문장 파싱 구현 (선언, 대입, 조건, 반환, 블록, 가져오기, 예외)
+ */
+
 #include "Parser.h"
 
 namespace kingsejong {

@@ -1,3 +1,8 @@
+/**
+ * @file ParserJosa.cpp
+ * @brief 조사 표현식과 범위 표현식 파싱 구현
+ */
+
 #include "Parser.h"
 
 namespace kingsejong {

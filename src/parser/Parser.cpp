@@ -427,16 +427,6 @@ std::vector<std::unique_ptr<Statement>> Parser::parseStatements(TokenType endTok
     return statements;
 }
 
-/**
- * @brief 메서드 선언 파싱
- *
- * 문법: `[공개|비공개] 함수 <이름>(<매개변수>) { ... }`
- *
- * @example
- * 공개 함수 인사하기() {
- *     출력("안녕하세요")
- * }
- */
 bool Parser::isNameToken(const Token& token) const
 {
     if (token.type == TokenType::IDENTIFIER)

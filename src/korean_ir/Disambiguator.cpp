@@ -11,11 +11,11 @@
 #include "korean_ir/InflectionNormalizer.h"
 #include "korean_ir/KoreanIRCompiler.h"
 #include "korean_ir/Sha256.h"
+#include "korean_ir/TextUtil.h"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <cstdint>
 #include <map>
 #include <optional>
 #include <set>
@@ -27,131 +27,9 @@
 namespace kingsejong {
 namespace korean_ir {
 
+using namespace detail;
+
 namespace {
-
-bool isAsciiSpace(char c)
-{
-    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
-}
-
-bool isAsciiDigit(char c)
-{
-    return c >= '0' && c <= '9';
-}
-
-bool isNumberToken(std::string_view s)
-{
-    if (s.empty() || !isAsciiDigit(s.front()))
-    {
-        return false;
-    }
-    size_t i = 0;
-    while (i < s.size() && isAsciiDigit(s[i]))
-    {
-        ++i;
-    }
-    if (i == s.size())
-    {
-        return true;
-    }
-    if (s[i] != '.')
-    {
-        return false;
-    }
-    ++i;
-    if (i == s.size() || !isAsciiDigit(s[i]))
-    {
-        return false;
-    }
-    while (i < s.size() && isAsciiDigit(s[i]))
-    {
-        ++i;
-    }
-    return i == s.size();
-}
-
-std::string stripSuffix(std::string_view s, std::string_view suffix)
-{
-    return std::string(s.substr(0, s.size() - suffix.size()));
-}
-
-bool stripAnySuffix(
-    std::string_view token,
-    const std::vector<std::string_view>& suffixes,
-    std::string& outStem,
-    std::string* outMatchedSuffix = nullptr)
-{
-    for (const auto suffix : suffixes)
-    {
-        if (token.size() > suffix.size() && InflectionNormalizer::endsWith(token, suffix))
-        {
-            outStem = stripSuffix(token, suffix);
-            if (outMatchedSuffix != nullptr)
-            {
-                *outMatchedSuffix = std::string(suffix);
-            }
-            return true;
-        }
-    }
-    return false;
-}
-
-size_t countSubstring(std::string_view text, std::string_view needle)
-{
-    if (needle.empty())
-    {
-        return 0;
-    }
-    size_t count = 0;
-    size_t pos = 0;
-    while (pos + needle.size() <= text.size())
-    {
-        const size_t found = text.find(needle, pos);
-        if (found == std::string_view::npos)
-        {
-            break;
-        }
-        ++count;
-        pos = found + needle.size();
-    }
-    return count;
-}
-
-std::vector<std::pair<size_t, size_t>> whitespaceTokenSpans(std::string_view text)
-{
-    std::vector<std::pair<size_t, size_t>> spans;
-    size_t i = 0;
-    while (i < text.size())
-    {
-        while (i < text.size() && isAsciiSpace(text[i]))
-        {
-            ++i;
-        }
-        if (i >= text.size())
-        {
-            break;
-        }
-        const size_t start = i;
-        while (i < text.size() && !isAsciiSpace(text[i]))
-        {
-            ++i;
-        }
-        spans.emplace_back(start, i);
-    }
-    return spans;
-}
-
-std::vector<std::string> splitWhitespaceTokens(std::string_view text)
-{
-    const auto spans = whitespaceTokenSpans(text);
-    std::vector<std::string> tokens;
-    tokens.reserve(spans.size());
-    for (const auto& [start, end] : spans)
-    {
-        tokens.emplace_back(text.substr(start, end - start));
-    }
-    return tokens;
-}
 
 bool decodeLastCodePoint(std::string_view s, char32_t& outCp, size_t& outStartOffset)
 {
@@ -183,75 +61,6 @@ bool endsWithHangulSyllable(std::string_view s)
     char32_t cp = 0;
     size_t lastOffset = 0;
     return decodeLastCodePoint(s, cp, lastOffset) && InflectionNormalizer::isHangulSyllable(cp);
-}
-
-bool hasHangulCoda(const std::string& noun)
-{
-    return InflectionNormalizer::selectEulReul(noun) == "을";
-}
-
-std::string selectIGa(const std::string& noun)
-{
-    return hasHangulCoda(noun) ? "이" : "가";
-}
-
-std::string selectEunNeun(const std::string& noun)
-{
-    return hasHangulCoda(noun) ? "은" : "는";
-}
-
-std::string selectGwaWa(const std::string& noun)
-{
-    return hasHangulCoda(noun) ? "과" : "와";
-}
-
-std::string adjustParticleForStem(const std::string& stem, const std::string& origParticle)
-{
-    if (origParticle.empty())
-    {
-        return "";
-    }
-    if (origParticle == "을" || origParticle == "를")
-    {
-        return InflectionNormalizer::selectEulReul(stem);
-    }
-    if (origParticle == "로" || origParticle == "으로")
-    {
-        return InflectionNormalizer::selectRoEuro(stem);
-    }
-    if (origParticle == "으로부터" || origParticle == "로부터")
-    {
-        return InflectionNormalizer::selectRoEuro(stem) + "부터";
-    }
-    if (origParticle == "이" || origParticle == "가")
-    {
-        return selectIGa(stem);
-    }
-    if (origParticle == "은" || origParticle == "는")
-    {
-        return selectEunNeun(stem);
-    }
-    if (origParticle == "과" || origParticle == "와")
-    {
-        return selectGwaWa(stem);
-    }
-    return origParticle;
-}
-
-void splitTrailingPunct(
-    std::string_view token,
-    std::string& outCore,
-    std::string& outPunct)
-{
-    size_t end = token.size();
-    while (end > 0 &&
-           (token[end - 1] == '.' || token[end - 1] == ',' ||
-            token[end - 1] == '!' || token[end - 1] == '?'))
-    {
-        --end;
-    }
-    outCore = std::string(token.substr(0, end));
-    outPunct = std::string(token.substr(end));
 }
 
 std::string ensureTrailingPeriod(std::string text)
@@ -1477,16 +1286,6 @@ std::string joinDocumentLines(const std::vector<DocumentLine>& lines)
         out += line.ending;
     }
     return out;
-}
-
-std::string stripLeadingHashes(std::string_view s)
-{
-    size_t start = 0;
-    while (start < s.size() && s[start] == '#')
-    {
-        ++start;
-    }
-    return InflectionNormalizer::trim(s.substr(start));
 }
 
 bool parseListPrefixAndStmt(

@@ -8,12 +8,15 @@
 #include "korean_ir/KoreanIRCompiler.h"
 
 #include "common/UTF8Utils.h"
+#include "korean_ir/CompilerInternal.h"
 #include "korean_ir/Sha256.h"
+#include "korean_ir/TextUtil.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -22,17 +25,9 @@
 namespace kingsejong {
 namespace korean_ir {
 
+using namespace detail;
+
 namespace {
-
-bool isAsciiDigit(char c)
-{
-    return c >= '0' && c <= '9';
-}
-
-bool isAsciiSpace(char c)
-{
-    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
-}
 
 bool isAsciiWordChar(char c)
 {
@@ -57,135 +52,6 @@ bool isLowerHex64(std::string_view s)
         }
     }
     return true;
-}
-
-bool isNumberToken(std::string_view s)
-{
-    if (s.empty() || !isAsciiDigit(s.front()))
-    {
-        return false;
-    }
-    size_t i = 0;
-    while (i < s.size() && isAsciiDigit(s[i]))
-    {
-        ++i;
-    }
-    if (i == s.size())
-    {
-        return true;
-    }
-    if (s[i] != '.')
-    {
-        return false;
-    }
-    ++i;
-    if (i == s.size() || !isAsciiDigit(s[i]))
-    {
-        return false;
-    }
-    while (i < s.size() && isAsciiDigit(s[i]))
-    {
-        ++i;
-    }
-    return i == s.size();
-}
-
-std::string stripSuffix(std::string_view s, std::string_view suffix)
-{
-    return std::string(s.substr(0, s.size() - suffix.size()));
-}
-
-std::string stripTrailingPunctuation(std::string_view s)
-{
-    size_t end = s.size();
-    while (end > 0 && (s[end - 1] == '.' || s[end - 1] == '!' || s[end - 1] == '?'))
-    {
-        --end;
-    }
-    return std::string(s.substr(0, end));
-}
-
-std::string stripLeadingHashes(std::string_view s)
-{
-    size_t start = 0;
-    while (start < s.size() && s[start] == '#')
-    {
-        ++start;
-    }
-    return InflectionNormalizer::trim(s.substr(start));
-}
-
-std::vector<std::string> splitLines(const std::string& doc)
-{
-    std::vector<std::string> lines;
-    size_t pos = 0;
-    while (pos < doc.size())
-    {
-        const size_t nl = doc.find('\n', pos);
-        const size_t end = (nl == std::string::npos) ? doc.size() : nl;
-        std::string line = doc.substr(pos, end - pos);
-        if (!line.empty() && line.back() == '\r')
-        {
-            line.pop_back();
-        }
-        lines.push_back(std::move(line));
-        if (nl == std::string::npos)
-        {
-            break;
-        }
-        pos = nl + 1;
-    }
-    return lines;
-}
-
-std::string joinLines(const std::vector<std::string>& lines)
-{
-    std::string out;
-    for (size_t i = 0; i < lines.size(); ++i)
-    {
-        if (i > 0)
-        {
-            out += '\n';
-        }
-        out += lines[i];
-    }
-    return out;
-}
-
-std::vector<std::pair<size_t, size_t>> whitespaceTokenSpans(std::string_view text)
-{
-    std::vector<std::pair<size_t, size_t>> spans;
-    size_t i = 0;
-    while (i < text.size())
-    {
-        while (i < text.size() && isAsciiSpace(text[i]))
-        {
-            ++i;
-        }
-        if (i >= text.size())
-        {
-            break;
-        }
-        const size_t start = i;
-        while (i < text.size() && !isAsciiSpace(text[i]))
-        {
-            ++i;
-        }
-        spans.emplace_back(start, i);
-    }
-    return spans;
-}
-
-std::vector<std::string> splitWhitespaceTokens(std::string_view text)
-{
-    const auto spans = whitespaceTokenSpans(text);
-    std::vector<std::string> tokens;
-    tokens.reserve(spans.size());
-    for (const auto& [start, end] : spans)
-    {
-        tokens.emplace_back(text.substr(start, end - start));
-    }
-    return tokens;
 }
 
 bool splitOnTokenSequence(
@@ -221,27 +87,6 @@ bool splitOnTokenSequence(
     return false;
 }
 
-size_t countSubstring(std::string_view text, std::string_view needle)
-{
-    if (needle.empty())
-    {
-        return 0;
-    }
-    size_t count = 0;
-    size_t pos = 0;
-    while (pos + needle.size() <= text.size())
-    {
-        const size_t found = text.find(needle, pos);
-        if (found == std::string_view::npos)
-        {
-            break;
-        }
-        ++count;
-        pos = found + needle.size();
-    }
-    return count;
-}
-
 bool endsWithHangulSyllable(std::string_view s)
 {
     if (s.empty())
@@ -266,46 +111,6 @@ bool endsWithHangulSyllable(std::string_view s)
     const std::string lastChar(s.substr(lastStart, lastLen));
     return common::decodeSingleUTF8Char(lastChar, cp) &&
            InflectionNormalizer::isHangulSyllable(cp);
-}
-
-bool stripAnySuffix(
-    std::string_view token,
-    const std::vector<std::string_view>& suffixes,
-    std::string& outStem)
-{
-    for (const auto suffix : suffixes)
-    {
-        if (InflectionNormalizer::endsWith(token, suffix) && token.size() > suffix.size())
-        {
-            outStem = stripSuffix(token, suffix);
-            return true;
-        }
-    }
-    return false;
-}
-
-bool isSignedNumberToken(std::string_view s)
-{
-    if (!s.empty() && s.front() == '-')
-    {
-        return s.size() > 1 && isNumberToken(s.substr(1));
-    }
-    return isNumberToken(s);
-}
-
-std::string escapeKsjString(std::string_view s)
-{
-    std::string out;
-    out.reserve(s.size() + 8);
-    for (const char c : s)
-    {
-        if (c == '\\' || c == '"')
-        {
-            out += '\\';
-        }
-        out += c;
-    }
-    return out;
 }
 
 std::vector<std::string> expandParticleAllomorphs(const std::string& p)
@@ -471,69 +276,6 @@ bool containsAny(std::string_view text, const std::vector<std::string_view>& nee
     return false;
 }
 
-std::string enforceConstraintsOnKsj(
-    const std::string& ksjCode,
-    const std::vector<WorkflowConstraint>& activeConstraints)
-{
-    if (activeConstraints.empty() || ksjCode.empty())
-    {
-        return ksjCode;
-    }
-    const auto codeLines = splitLines(ksjCode);
-    std::vector<std::string> outLines;
-    outLines.reserve(codeLines.size());
-
-    for (const std::string& line : codeLines)
-    {
-        size_t lead = 0;
-        while (lead < line.size() && line[lead] == ' ')
-        {
-            ++lead;
-        }
-        const std::string linePad = line.substr(0, lead);
-
-        for (const auto& c : activeConstraints)
-        {
-            bool violated = false;
-            const bool targetMatches = (c.target == "*" || line.find(c.target) != std::string::npos);
-            if (c.kind == "deny_file_delete" &&
-                line.find("파일_삭제(") != std::string::npos &&
-                targetMatches)
-            {
-                violated = true;
-            }
-            else if (c.kind == "deny_file_write" &&
-                     line.find("파일_쓰기(") != std::string::npos &&
-                     targetMatches)
-            {
-                violated = true;
-            }
-            else if (c.kind == "deny_network" &&
-                     (line.find("HTTP_") != std::string::npos ||
-                      line.find("응답_받기(") != std::string::npos ||
-                      line.find("JSON_GET(") != std::string::npos ||
-                      line.find("JSON_POST(") != std::string::npos ||
-                      line.find("JSON_PUT(") != std::string::npos ||
-                      line.find("JSON_DELETE(") != std::string::npos ||
-                      line.find("REST_GET(") != std::string::npos ||
-                      line.find("REST_POST(") != std::string::npos) &&
-                     targetMatches)
-            {
-                violated = true;
-            }
-
-            if (violated)
-            {
-                outLines.push_back(
-                    linePad + "던지다 \"제약 위반: " + escapeKsjString(c.rawSentence) + "\"");
-                break;
-            }
-        }
-        outLines.push_back(line);
-    }
-    return joinLines(outLines);
-}
-
 bool parseListItem(const std::string& raw, size_t& outIndent, std::string& outStmt)
 {
     size_t i = 0;
@@ -612,23 +354,6 @@ bool matchesAmbiguousAttrToken(const std::string& token, const std::string& ambA
     return !InflectionNormalizer::startsWithHangul(rem) && !isAsciiWordChar(rem.front());
 }
 
-std::string formatList(const std::vector<std::string>& items)
-{
-    std::string out = "[";
-    for (size_t i = 0; i < items.size(); ++i)
-    {
-        if (i > 0)
-        {
-            out += ", ";
-        }
-        out += "'";
-        out += items[i];
-        out += "'";
-    }
-    out += "]";
-    return out;
-}
-
 std::optional<std::string> renderTemplate(
     const std::string& tmpl,
     const std::map<std::string, std::string>& env,
@@ -702,27 +427,6 @@ std::string normalizeRhsValue(const std::string& rhs, const DomainSchema& schema
     return rhs;
 }
 
-CompileResult makeError(
-    CompileOutcome outcome,
-    std::string message,
-    int mdLine = 1,
-    int mdColStart = 1,
-    int mdColEnd = 1)
-{
-    CompileResult res;
-    res.outcome = outcome;
-    res.errors.push_back(message);
-    res.diagnostics.push_back(DiagnosticEntry{
-        mdLine,
-        mdColStart,
-        std::max(mdColStart, mdColEnd),
-        "error",
-        outcomeToString(outcome),
-        std::move(message),
-    });
-    return res;
-}
-
 bool extractEventWhenName(const std::string& stem, std::string& outEventName)
 {
     const auto words = splitWhitespaceTokens(stem);
@@ -737,6 +441,94 @@ bool extractEventWhenName(const std::string& stem, std::string& outEventName)
         }
     }
     return false;
+}
+
+} // namespace
+
+namespace detail {
+
+std::string enforceConstraintsOnKsj(
+    const std::string& ksjCode,
+    const std::vector<WorkflowConstraint>& activeConstraints)
+{
+    if (activeConstraints.empty() || ksjCode.empty())
+    {
+        return ksjCode;
+    }
+    const auto codeLines = splitLines(ksjCode);
+    std::vector<std::string> outLines;
+    outLines.reserve(codeLines.size());
+
+    for (const std::string& line : codeLines)
+    {
+        size_t lead = 0;
+        while (lead < line.size() && line[lead] == ' ')
+        {
+            ++lead;
+        }
+        const std::string linePad = line.substr(0, lead);
+
+        for (const auto& c : activeConstraints)
+        {
+            bool violated = false;
+            const bool targetMatches = (c.target == "*" || line.find(c.target) != std::string::npos);
+            if (c.kind == "deny_file_delete" &&
+                line.find("파일_삭제(") != std::string::npos &&
+                targetMatches)
+            {
+                violated = true;
+            }
+            else if (c.kind == "deny_file_write" &&
+                     line.find("파일_쓰기(") != std::string::npos &&
+                     targetMatches)
+            {
+                violated = true;
+            }
+            else if (c.kind == "deny_network" &&
+                     (line.find("HTTP_") != std::string::npos ||
+                      line.find("응답_받기(") != std::string::npos ||
+                      line.find("JSON_GET(") != std::string::npos ||
+                      line.find("JSON_POST(") != std::string::npos ||
+                      line.find("JSON_PUT(") != std::string::npos ||
+                      line.find("JSON_DELETE(") != std::string::npos ||
+                      line.find("REST_GET(") != std::string::npos ||
+                      line.find("REST_POST(") != std::string::npos) &&
+                     targetMatches)
+            {
+                violated = true;
+            }
+
+            if (violated)
+            {
+                outLines.push_back(
+                    linePad + "던지다 \"제약 위반: " + escapeKsjString(c.rawSentence) + "\"");
+                break;
+            }
+        }
+        outLines.push_back(line);
+    }
+    return joinLines(outLines);
+}
+
+CompileResult makeError(
+    CompileOutcome outcome,
+    std::string message,
+    int mdLine,
+    int mdColStart,
+    int mdColEnd)
+{
+    CompileResult res;
+    res.outcome = outcome;
+    res.errors.push_back(message);
+    res.diagnostics.push_back(DiagnosticEntry{
+        mdLine,
+        mdColStart,
+        std::max(mdColStart, mdColEnd),
+        "error",
+        outcomeToString(outcome),
+        std::move(message),
+    });
+    return res;
 }
 
 std::string normalizeWhenStemToCondition(const std::string& stemRaw)
@@ -856,7 +648,7 @@ std::string normalizeInvariantToCondition(const std::string& rawBody)
     return body;
 }
 
-} // namespace
+} // namespace detail
 
 std::string outcomeToString(CompileOutcome outcome)
 {

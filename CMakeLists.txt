@@ -93,6 +93,7 @@ set(LIB_SOURCES
     src/korean_ir/DomainSchema.cpp
     src/korean_ir/InflectionNormalizer.cpp
     src/korean_ir/KoreanIRCompiler.cpp
+    src/korean_ir/SentenceCompiler.cpp
     src/korean_ir/ClauseCompiler.cpp
     src/korean_ir/ConditionCompiler.cpp
     src/korean_ir/StructuralAmbiguity.cpp

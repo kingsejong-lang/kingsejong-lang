@@ -48,8 +48,9 @@ std::string syntaxProblem(const std::string& content);
  * 쓰인 이름, 이미 쓰이는 새 이름, 어느 정의의 것인지 알 수 없는 곳을 차례로 보고, 끝으로
  * 바꾼 문서를 다시 읽어 바꾼 이름 말고는 그대로이고 정의를 잃은 이름이 없는지 확인한다.
  *
- * 한계: 함수 안에서 타입 없이 처음 대입하고 읽기도 하는 이름은 그 함수의 변수로 본다. 뒤에 정의된 전역
- * 변수와 이름이 같으면 실행할 때는 그 전역 변수에 쓰지만, 둘을 다른 이름으로 다룬다.
+ * 함수 안에서 타입 없이 대입한 이름이 그 함수를 감싼 범위(전역 포함)에도 있으면 바꾸지 않는다. 실행할 때는 바깥
+ * 변수에 쓰지만, 바깥 변수가 함수보다 뒤에 정의되면 심볼 표에는 두 변수로 적히기 때문이다. 타입을 적은 선언,
+ * 매개변수, 다른 함수에만 있는 이름은 다른 변수이므로 바꾼다.
  */
 RenamePlan planRename(const std::string& content, const std::string& uri, const SymbolTable& table,
                       const Symbol& target, const std::string& newName);

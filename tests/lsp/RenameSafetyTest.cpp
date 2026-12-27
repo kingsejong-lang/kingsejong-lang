@@ -307,8 +307,8 @@ TEST_F(RenameSafetyTest, RefusesLoopVariableNameInItsOwnHeader)
         "    }\n"
         "}\n"
         "부르기()\n";
-    EXPECT_EQ(renameIn(each, 0, 0, "명단"), refused("바꾼 문서가 다르게 읽힙니다 ('명단')"));
-    EXPECT_EQ(renameIn(each, 3, 11, "사람"), refused("바꾼 문서가 다르게 읽힙니다 ('사람')"));
+    EXPECT_EQ(renameIn(each, 0, 0, "명단"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('이름', 3줄)"));
+    EXPECT_EQ(renameIn(each, 3, 11, "사람"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('이름', 3줄)"));
 
     // 머리에 같은 이름이 없으면 함수 안의 반복 변수와 전역 변수는 서로 다른 이름이다
     const std::string separate =
@@ -324,18 +324,40 @@ TEST_F(RenameSafetyTest, RefusesLoopVariableNameInItsOwnHeader)
     EXPECT_EQ(renameIn(separate, 2, 4, "순서"), "2:4-5 순서, 3:11-12 순서");
 }
 
-// 함수 안에서 대입만 하는 이름은 바깥 변수에 쓰는 것이다. 전역 변수가 뒤에 정의되면 심볼 표에는 따로 적힌다
+// 함수 안에서 타입 없이 대입하면 바깥 변수에 쓴다. 바깥 변수가 함수보다 뒤에 정의되면 심볼 표에는 따로 적힌다
 TEST_F(RenameSafetyTest, RefusesNameThatAFunctionAssignsOutside)
 {
-    const std::string assigned =
+    const std::string onlyAssigned =
         "함수 준비() {\n"
         "    상태 = 5\n"
         "}\n"
         "정수 상태 = 1\n"
         "준비()\n"
         "출력(상태)\n";
-    EXPECT_EQ(renameIn(assigned, 3, 3, "단계"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('상태', 2줄)"));
-    EXPECT_EQ(renameIn(assigned, 1, 4, "단계"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('상태', 2줄)"));
+    const std::string alsoRead =
+        "함수 준비() {\n"
+        "    상태 = 5\n"
+        "    출력(상태)\n"
+        "}\n"
+        "상태 = 1\n"
+        "준비()\n"
+        "출력(상태)\n";
+    const std::string returned =
+        "함수 두배(값) {\n"
+        "    임시 = 값 * 2\n"
+        "    반환 임시\n"
+        "}\n"
+        "임시 = 5\n"
+        "출력(두배(임시), 임시)\n";
+    const std::string state = refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('상태', 2줄)");
+    const std::string temporary = refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('임시', 2줄)");
+    // 두 정의 가운데 어느 쪽에서 시작해도 같다
+    EXPECT_EQ(renameIn(onlyAssigned, 3, 3, "단계"), state);
+    EXPECT_EQ(renameIn(onlyAssigned, 1, 4, "단계"), state);
+    EXPECT_EQ(renameIn(alsoRead, 4, 0, "단계"), state);
+    EXPECT_EQ(renameIn(alsoRead, 1, 4, "단계"), state);
+    EXPECT_EQ(renameIn(returned, 4, 0, "입력값"), temporary);
+    EXPECT_EQ(renameIn(returned, 1, 4, "입력값"), temporary);
 
     const std::string nested =
         "상태 = 1\n"
@@ -347,11 +369,92 @@ TEST_F(RenameSafetyTest, RefusesNameThatAFunctionAssignsOutside)
         "준비()\n"
         "출력(상태())\n";
     EXPECT_EQ(renameIn(nested, 0, 0, "단계"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('상태', 3줄)"));
+}
 
-    // 밖에 같은 이름이 없거나 타입을 적어 새로 선언했으면 함수 안의 변수다
+// 바깥 변수는 전역만이 아니라 감싼 함수의 변수일 수도 있고, 메서드와 이름 없는 함수도 바깥에 쓴다
+TEST_F(RenameSafetyTest, RefusesNameThatAnInnerFunctionAssignsOutside)
+{
+    const std::string inner =
+        "함수 밖() {\n"
+        "    함수 안() {\n"
+        "        합 = 7\n"
+        "        반환 합\n"
+        "    }\n"
+        "    합 = 1\n"
+        "    출력(안())\n"
+        "    출력(합)\n"
+        "}\n"
+        "밖()\n";
+    EXPECT_EQ(renameIn(inner, 5, 4, "총합"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('합', 3줄)"));
+    EXPECT_EQ(renameIn(inner, 2, 8, "총합"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('합', 3줄)"));
+
+    const std::string method =
+        "클래스 상자 {\n"
+        "    공개 함수 담기() {\n"
+        "        합 = 7\n"
+        "        반환 합\n"
+        "    }\n"
+        "}\n"
+        "합 = 1\n"
+        "출력(합)\n";
+    EXPECT_EQ(renameIn(method, 6, 0, "총합"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('합', 3줄)"));
+
+    const std::string constructor =
+        "클래스 상자 {\n"
+        "    생성자() {\n"
+        "        합 = 7\n"
+        "        출력(합)\n"
+        "    }\n"
+        "}\n"
+        "합 = 1\n"
+        "출력(합)\n";
+    EXPECT_EQ(renameIn(constructor, 6, 0, "총합"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('합', 3줄)"));
+
+    const std::string anonymous =
+        "바꾸기 = 함수() {\n"
+        "    합 = 7\n"
+        "    반환 합\n"
+        "}\n"
+        "합 = 1\n"
+        "출력(바꾸기(), 합)\n";
+    EXPECT_EQ(renameIn(anonymous, 4, 0, "총합"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('합', 2줄)"));
+}
+
+// 다른 함수에만 있는 이름, 타입을 적은 선언, 매개변수는 실행할 때도 다른 변수다
+TEST_F(RenameSafetyTest, RenamesNameThatAFunctionKeepsToItself)
+{
+    const std::string functions =
+        "함수 하나() {\n"
+        "    합 = 1\n"
+        "    반환 합\n"
+        "}\n"
+        "함수 둘() {\n"
+        "    합 = 2\n"
+        "}\n"
+        "출력(하나(), 둘())\n";
+    EXPECT_EQ(renameIn(functions, 1, 4, "총합"), "1:4-5 총합, 2:7-8 총합");
+    EXPECT_EQ(renameIn(functions, 5, 4, "총합"), "5:4-5 총합");
+
+    const std::string constructor =
+        "클래스 상자 {\n"
+        "    생성자() {\n"
+        "        합 = 7\n"
+        "        출력(합)\n"
+        "    }\n"
+        "}\n"
+        "함수 하나() {\n"
+        "    합 = 1\n"
+        "    반환 합\n"
+        "}\n"
+        "출력(하나())\n";
+    EXPECT_EQ(renameIn(constructor, 2, 8, "총합"), "2:8-9 총합, 3:11-12 총합");
+    EXPECT_EQ(renameIn(constructor, 7, 4, "총합"), "7:4-5 총합, 8:7-8 총합");
+
     EXPECT_EQ(renameIn("함수 준비() {\n    상태 = 5\n}\n준비()\n", 1, 4, "단계"), "1:4-6 단계");
     EXPECT_EQ(renameIn("상태 = 1\n함수 준비() {\n    정수 상태 = 5\n}\n출력(상태)\n", 0, 0, "단계"),
               "0:0-2 단계, 4:3-5 단계");
+    EXPECT_EQ(renameIn("함수 준비(상태) {\n    상태 = 상태 + 5\n    반환 상태\n}\n상태 = 1\n출력(준비(상태))\n", 4, 0, "단계"),
+              "4:0-2 단계, 5:6-8 단계");
 }
 
 // 메서드 안에서 "자신." 없이 읽는 이름은 필드가 아니라 바깥 변수다
@@ -385,6 +488,18 @@ TEST_F(RenameSafetyTest, RefusesNameInScopeSharedByTwoFunctions)
         "}\n";
     EXPECT_EQ(renameIn(text, 0, 0, "총값"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('값', 9줄)"));
     EXPECT_EQ(renameIn(text, 2, 13, "무게"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('값', 9줄)"));
+
+    const std::string redefined =
+        "값 = 1\n"
+        "함수 계산(값) {\n"
+        "    반환 값\n"
+        "}\n"
+        "함수 계산() {\n"
+        "    값 = 3\n"
+        "    반환 값\n"
+        "}\n"
+        "출력(계산(), 값)\n";
+    EXPECT_EQ(renameIn(redefined, 0, 0, "총값"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('값', 6줄)"));
 }
 
 // 반복문이나 만약의 블록에서 정의한 이름은 블록이 끝나면 바깥 변수를 가리킬 수 있다. 심볼 표는 함수 안의
@@ -418,6 +533,35 @@ TEST_F(RenameSafetyTest, RefusesNameReadAfterTheBlockThatDefinesIt)
         "출력(고르기())\n";
     EXPECT_EQ(renameIn(branch, 0, 0, "기본값"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('값', 6줄)"));
     EXPECT_EQ(renameIn(branch, 3, 11, "새값"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('값', 6줄)"));
+
+    const std::string each =
+        "수 = 5\n"
+        "함수 세기() {\n"
+        "    시도 {\n"
+        "        [1, 2] 각각에 대해 수로 {\n"
+        "            출력(수)\n"
+        "        }\n"
+        "        출력(수)\n"
+        "    } 오류 (e) {\n"
+        "        출력(\"잡음\")\n"
+        "    }\n"
+        "}\n"
+        "세기()\n";
+    EXPECT_EQ(renameIn(each, 0, 0, "개수"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('수', 7줄)"));
+
+    const std::string eachHeader =
+        "수 = 5\n"
+        "함수 세기() {\n"
+        "    시도 {\n"
+        "        [수, 2] 각각에 대해 수로 {\n"
+        "            출력(수)\n"
+        "        }\n"
+        "    } 오류 (e) {\n"
+        "        출력(\"잡음\")\n"
+        "    }\n"
+        "}\n"
+        "세기()\n";
+    EXPECT_EQ(renameIn(eachHeader, 0, 0, "개수"), refused("어느 정의의 것인지 알 수 없는 곳이 있습니다 ('수', 4줄)"));
 
     // 밖에 같은 이름이 없으면 블록 뒤에서 읽어도 같은 변수다
     EXPECT_EQ(renameIn("함수 고르기() {\n    만약 (참) {\n        정수 값 = 2\n    }\n    반환 값\n}\n", 2, 11, "새값"),
@@ -460,14 +604,14 @@ TEST_F(RenameSafetyTest, RenamesOnlyTheChosenScope)
 {
     const std::string text =
         "함수 두배(값) {\n"
-        "    임시 = 값 * 2\n"
+        "    정수 임시 = 값 * 2\n"
         "    반환 임시\n"
         "}\n"
         "임시 = 5\n"
         "출력(두배(임시))\n";
     EXPECT_EQ(renameIn(text, 4, 0, "입력값"), "4:0-2 입력값, 5:6-8 입력값");
-    EXPECT_EQ(renameIn(text, 2, 7, "곱"), "1:4-6 곱, 2:7-9 곱");
-    EXPECT_EQ(renameIn(text, 0, 6, "수"), "0:6-7 수, 1:9-10 수");
+    EXPECT_EQ(renameIn(text, 2, 7, "곱"), "1:7-9 곱, 2:7-9 곱");
+    EXPECT_EQ(renameIn(text, 0, 6, "수"), "0:6-7 수, 1:12-13 수");
     EXPECT_EQ(renameIn(text, 5, 3, "갑절"), "0:3-5 갑절, 5:3-5 갑절");
 }
 
@@ -581,6 +725,21 @@ TEST_F(RenamePlannerTest, RefusesWhenTheRenamedDocumentReadsDifferently)
     EXPECT_EQ(result.problem, "바꾼 문서가 다르게 읽힙니다 ('또')");
     EXPECT_TRUE(result.edits.empty());
     EXPECT_EQ(plan(text, table, "수", "개수").problem, "");
+}
+
+// 쓰는 곳 하나가 다른 심볼의 것으로 잘못 적힌 표. 고친 문서는 토큰이 맞지만 그 이름의 정의가 없어진다
+TEST_F(RenamePlannerTest, RefusesWhenAUseLosesItsDefinition)
+{
+    const std::string text = "합 = 1\n출력(합)\n";
+    SymbolTable table = edited(tableOf(text), "합", [](Symbol& symbol) { symbol.references.clear(); });
+    Symbol other = *table.findSymbol("합");
+    other.scope = "다른 범위";
+    other.definitionLocation = Location(2, 4, uri);
+    Symbol target = *table.findSymbol("합");
+    table.addSymbol(other);
+    const RenamePlan result = planRename(text, uri, table, target, "총합");
+    EXPECT_EQ(result.problem, "바꾼 문서가 다르게 읽힙니다 ('총합')");
+    EXPECT_TRUE(result.edits.empty());
 }
 
 // 고친 자리가 모두 주석 안이면 오류는 생기지 않지만 이름도 바뀌지 않는다. 토큰을 견주어야 알 수 있다

@@ -134,67 +134,179 @@ size_t blockEnd(const std::vector<Token>& tokens, size_t at, bool ownBlock)
     return tokens.size();
 }
 
-/**
- * 심볼 표가 바깥 변수를 안쪽 심볼의 것으로 적은 토큰의 줄을 찾는다. 없으면 nullopt.
- *
- * - 범위 반복문의 머리에서 반복 변수와 같은 이름을 읽으면 바깥 변수다 ("i가 1부터 i까지 {").
- * - 함수 안에서 대입만 하고 읽지 않는 이름은, 밖에도 있으면 바깥 변수에 쓰는 것이다. 전역 변수가 함수보다 뒤에
- *   정의되면 표에는 함수 안의 새 변수로 적힌다. 함수 안에서 정의한 함수의 이름도 바깥 변수에 쓴다.
- * - 반복문이나 만약의 블록에서 정의한 이름을 블록 뒤에서 읽으면, 밖에도 있을 때는 바깥 변수일 수 있다. 표는
- *   함수 안의 블록을 구분하지 않는다.
- *
- * @param tokens 문서의 토큰
- * @param places tokens 와 짝이 맞는 위치
- * @param sameName 이름이 name 인 심볼 모두
- * @param name 보고 있는 이름
- */
-std::optional<int> outerVariableLine(const std::vector<Token>& tokens, const std::vector<Location>& places,
-                                     const std::vector<Symbol>& sameName, const std::string& name)
+/// 함수의 매개변수 목록이 시작하는 토큰부터 본문이 끝나는 토큰까지
+struct FunctionRange
 {
-    bool inLoopHeader = false;
-    for (size_t i = 0; i < tokens.size(); ++i)
+    size_t begin;
+    size_t end;
+};
+
+/// 함수, 메서드, 생성자의 범위를 문서의 순서대로 모은다
+std::vector<FunctionRange> functionRanges(const std::vector<Token>& tokens)
+{
+    std::vector<FunctionRange> ranges;
+    for (size_t i = 0; i + 2 < tokens.size(); ++i)
     {
-        if (tokens[i].type == TokenType::LBRACE)
-        {
-            inLoopHeader = false;
-        }
-        if (!isName(tokens[i], name))
-        {
-            continue;
-        }
-        if (inLoopHeader)
-        {
-            return tokens[i].location.line;
-        }
-        const auto defined = std::find_if(sameName.begin(), sameName.end(), [&](const Symbol& symbol) {
-            return symbol.definitionLocation == places[i];
-        });
-        if (defined == sameName.end() || i + 1 == tokens.size())
+        // "물건.생성자" 처럼 점 뒤에 온 것은 선언이 아니다
+        const bool constructor =
+            tokens[i].type == TokenType::SAENGSEONGJA && (i == 0 || tokens[i - 1].type != TokenType::DOT);
+        if (tokens[i].type != TokenType::HAMSU && !constructor)
         {
             continue;
         }
-        const TokenType next = tokens[i + 1].type;
-        inLoopHeader = next == TokenType::JOSA_I || next == TokenType::JOSA_GA;
-        if (sameName.size() == 1 || defined->scope.rfind("함수:", 0) != 0)
+        // "함수 (" 이거나 "함수 이름 (" 이다. 매개변수의 타입으로 쓴 '함수' 는 뒤에 괄호가 없다
+        const size_t begin = tokens[i + 1].type == TokenType::LPAREN ? i + 1 : i + 2;
+        if (tokens[begin].type == TokenType::LPAREN)
         {
-            continue;  // 바깥에 같은 이름이 없다
-        }
-        const bool onlyAssigned = next == TokenType::ASSIGN && defined->typeInfo.empty() && defined->references.empty();
-        if (onlyAssigned || defined->kind == SymbolKind::Function)
-        {
-            return tokens[i].location.line;
-        }
-        const std::set<Location> references(defined->references.begin(), defined->references.end());
-        for (size_t use = blockEnd(tokens, i, inLoopHeader); use < tokens.size(); ++use)
-        {
-            if (isName(tokens[use], name) && references.count(places[use]) > 0)
-            {
-                return tokens[use].location.line;
-            }
+            ranges.push_back({begin, blockEnd(tokens, begin, true)});
         }
     }
-    return std::nullopt;
+    return ranges;
 }
+
+/**
+ * 심볼 표가 바깥 변수를 안쪽 심볼의 것으로 적은 토큰을 찾는다.
+ *
+ * - 범위 반복문의 머리에서 반복 변수와 같은 이름을 읽으면 바깥 변수다 ("i가 1부터 i까지 {").
+ * - 함수 안에서 타입 없이 대입한 이름은, 함수를 감싼 범위에도 있으면 바깥 변수에 쓰는 것이다. 바깥 변수가 함수보다
+ *   뒤에 정의되면 표에는 함수 안의 새 변수로 적힌다. 함수 안에서 정의한 함수의 이름도 바깥 변수에 쓴다.
+ * - 매개변수나 블록에서 정의한 이름을 그 블록 뒤에서 쓰면, 감싼 범위에도 있을 때는 바깥 변수일 수 있다. 표는
+ *   함수 안의 블록도, 이름이 같은 두 함수도 구분하지 않는다.
+ */
+class OuterVariableFinder
+{
+public:
+    /// tokens 와 places 는 짝이 맞는 토큰과 위치, symbols 는 이름이 name 인 심볼 모두
+    OuterVariableFinder(const std::vector<Token>& tokens, const std::vector<Location>& places,
+                        const std::vector<Symbol>& symbols, const std::string& name)
+        : tokens_(tokens), places_(places), name_(name), functions_(functionRanges(tokens))
+    {
+        for (const auto& symbol : symbols)
+        {
+            const auto at = std::find(places.begin(), places.end(), symbol.definitionLocation);
+            const auto index = static_cast<size_t>(at - places.begin());
+            symbols_.push_back({&symbol, index, functionAround(index)});
+        }
+    }
+
+    /// 가장 앞에 있는 그런 토큰의 줄. 없으면 nullopt
+    std::optional<int> line() const
+    {
+        size_t first = tokens_.size();
+        for (const auto& symbol : symbols_)
+        {
+            first = std::min(first, outerUse(symbol));
+        }
+        return first == tokens_.size() ? std::nullopt : std::optional<int>(tokens_[first].location.line);
+    }
+
+private:
+    struct PlacedSymbol
+    {
+        const Symbol* symbol;
+        size_t at;                      // 정의로 적힌 토큰의 번호
+        const FunctionRange* function;  // 정의를 감싼 가장 안쪽 함수. 전역이면 nullptr
+    };
+
+    const FunctionRange* functionAround(size_t at) const
+    {
+        const FunctionRange* innermost = nullptr;
+        for (const auto& range : functions_)
+        {
+            if (range.begin < at && at < range.end)
+            {
+                innermost = &range;
+            }
+        }
+        return innermost;
+    }
+
+    /// at 번째 토큰을 감싼 범위(전역 포함)에, inner 와 같은 함수의 것이 아닌 같은 이름의 정의가 있는가
+    bool seesOuter(const PlacedSymbol& inner, size_t at) const
+    {
+        return std::any_of(symbols_.begin(), symbols_.end(), [&](const PlacedSymbol& other) {
+            if (!other.function)
+            {
+                return other.symbol != inner.symbol;
+            }
+            return other.function != inner.function && other.function->begin < at && at < other.function->end;
+        });
+    }
+
+    /// from 부터 to 앞까지에서 조건에 맞는 이 이름의 토큰. 없으면 tokens_.size()
+    template <typename Condition>
+    size_t findName(size_t from, size_t to, Condition condition) const
+    {
+        for (size_t i = from; i < to; ++i)
+        {
+            if (isName(tokens_[i], name_) && condition(i))
+            {
+                return i;
+            }
+        }
+        return tokens_.size();
+    }
+
+    /// 표에 inner 의 것으로 적혔지만 바깥 변수일 수 있는 첫 토큰. 없으면 tokens_.size()
+    size_t outerUse(const PlacedSymbol& inner) const
+    {
+        const size_t none = tokens_.size();
+        const Symbol& symbol = *inner.symbol;
+        if (inner.at + 1 >= none)
+        {
+            return none;
+        }
+        const TokenType next = tokens_[inner.at + 1].type;
+        const bool untyped = symbol.kind == SymbolKind::Variable && symbol.typeInfo.empty();
+        const bool rangeLoop = untyped && (next == TokenType::JOSA_I || next == TokenType::JOSA_GA);
+        if (rangeLoop)
+        {
+            size_t body = inner.at;
+            while (body < none && tokens_[body].type != TokenType::LBRACE)
+            {
+                ++body;
+            }
+            const size_t read = findName(inner.at + 1, body, [](size_t) { return true; });
+            if (read != none)
+            {
+                return read;
+            }
+        }
+        if (symbol.scope.rfind("함수:", 0) != 0)
+        {
+            return none;
+        }
+        if (symbol.kind == SymbolKind::Function || (untyped && next == TokenType::ASSIGN))
+        {
+            return seesOuter(inner, inner.at) ? inner.at : none;
+        }
+
+        size_t name = inner.at;
+        if (untyped && !rangeLoop && next != TokenType::JOSA_RO && next != TokenType::JOSA_EURO)
+        {
+            // "[1, 2] 각각에 대해 수로 {" 의 반복 변수는 조사까지 한 토큰이고, 표에는 반복문의 머리가 정의로 적힌다
+            while (name < none && tokens_[name].literal != name_ + "로" && tokens_[name].literal != name_ + "으로")
+            {
+                ++name;
+            }
+            const size_t read = findName(inner.at, name, [&](size_t i) { return seesOuter(inner, i); });
+            if (read != none)
+            {
+                return read;
+            }
+        }
+        const bool ownsBlock = untyped || symbol.kind == SymbolKind::Parameter;
+        const std::set<Location> references(symbol.references.begin(), symbol.references.end());
+        return findName(blockEnd(tokens_, name, ownsBlock), none,
+                        [&](size_t i) { return references.count(places_[i]) > 0 && seesOuter(inner, i); });
+    }
+
+    const std::vector<Token>& tokens_;
+    const std::vector<Location>& places_;
+    const std::string& name_;
+    std::vector<FunctionRange> functions_;
+    std::vector<PlacedSymbol> symbols_;
+};
 
 /// 편집기가 하는 것처럼 줄과 UTF-16 열로 자리를 찾아 oldName 을 newName 으로 고친 본문
 std::string applyEdits(std::vector<std::string> lines, const std::vector<Location>& edits,
@@ -330,7 +442,7 @@ RenamePlan planRename(const std::string& content, const std::string& uri, const 
             return refuse(unknownUse(oldName, place.line));
         }
     }
-    if (const auto line = outerVariableLine(tokens, places, sameName, oldName))
+    if (const auto line = OuterVariableFinder(tokens, places, sameName, oldName).line())
     {
         return refuse(unknownUse(oldName, *line));
     }

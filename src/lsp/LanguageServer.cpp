@@ -623,9 +623,75 @@ nlohmann::json LanguageServer::createPublishDiagnosticsNotification(
 
 namespace {
 
+/// 낱말이 놓인 자리. Interpolation 은 문자열의 "${" 와 그것을 닫는 '}' 사이다
+enum class Place { Code, CommentOrString, Interpolation };
+
+/// 따옴표 open 이 여는 문자열을 닫는 따옴표의 위치. 없으면 글의 끝
+size_t stringEnd(const std::string& content, size_t open)
+{
+    size_t end = open + 1;
+    while (end < content.size() && content[end] != content[open]) {
+        end += content[end] == '\\' ? 2 : 1;
+    }
+    return std::min(end, content.size());
+}
+
+/// open 과 end 사이의 문자열에서 at 이 보간 안인가. 파서처럼 "${" 뒤의 첫 '}' 에서 보간이 끝난다
+bool isInterpolated(const std::string& content, size_t open, size_t end, size_t at)
+{
+    const size_t start = content.rfind("${", at);
+    return start != std::string::npos && open < start && content.find('}', start) > at && content.find('}', at) < end;
+}
+
+/// 바이트 at 에서 시작하는 낱말이 놓인 자리. 문자열과 주석은 렉서와 같은 방법으로 건너뛴다
+Place placeOf(const std::string& content, size_t at)
+{
+    size_t i = 0;
+    while (i < at) {
+        const bool quoted = content[i] == '"' || content[i] == '\'';
+        const bool block = content.compare(i, 2, "/*") == 0;
+        const bool line = content[i] == '#' || content.compare(i, 2, "//") == 0;
+        if (!quoted && !block && !line) {
+            ++i;
+            continue;
+        }
+        const size_t end = quoted ? stringEnd(content, i) : block ? content.find("*/", i + 2) : content.find('\n', i);
+        if (at < end) {
+            return quoted && isInterpolated(content, i, end, at) ? Place::Interpolation : Place::CommentOrString;
+        }
+        i = end + (block ? 2 : 1);
+    }
+    return Place::Code;
+}
+
+/// 바이트 at 에서 시작하는 낱말 word 를 이름만으로 찾는다. 심볼 수집기가 위치를 바르게 적지 못하는 두 자리에만 쓴다:
+/// 멤버("자신.잔액")는 클래스의 필드와 메서드에서, 문자열 보간("${수량}")은 나머지 심볼에서 찾는다.
+/// 같은 이름이 둘이면 어느 것인지 알 수 없으므로 답하지 않는다.
+std::optional<Symbol> symbolByName(const SymbolTable& table, const std::string& content, size_t at,
+                                   const std::string& word)
+{
+    const Place place = placeOf(content, at);
+    const bool member = at > 0 && content[at - 1] == '.';
+    if (place == Place::CommentOrString || (place == Place::Code && !member)) {
+        return std::nullopt;
+    }
+    std::optional<Symbol> found;
+    for (const auto& symbol : table.getAllSymbols()) {
+        const bool inClass = symbol.scope.rfind("클래스:", 0) == 0;
+        if (symbol.name != word || inClass != member) {
+            continue;
+        }
+        if (found) {
+            return std::nullopt;
+        }
+        found = symbol;
+    }
+    return found;
+}
+
 /// LSP 위치(0-based 줄, UTF-16 문자)에 있는 식별자가 가리키는 심볼.
 /// 식별자의 시작 위치를 심볼 테이블의 정의·참조 위치와 맞춰 찾으므로, 같은 이름이 여러
-/// 스코프에 있어도 커서가 놓인 바로 그 심볼이 나온다. 이름이 같다는 것만으로는 찾지 않는다.
+/// 스코프에 있어도 커서가 놓인 바로 그 심볼이 나온다. 이름만으로는 멤버와 문자열 보간에서만 찾는다.
 std::optional<Symbol> symbolAtPosition(const SymbolTable& table, const std::string& uri,
                                        const std::string& content, int line, int character)
 {
@@ -648,7 +714,7 @@ std::optional<Symbol> symbolAtPosition(const SymbolTable& table, const std::stri
     auto found = table.findSymbolAtLocation(at);
     // 낱말은 이름 뒤에 조사가 붙은 것일 수 있다 ("행이")
     auto isNamed = [&word](const Symbol& symbol) { return word.rfind(symbol.name, 0) == 0; };
-    if (!found || isNamed(*found) || found->definitionLocation == at) {
+    if (found && (isNamed(*found) || found->definitionLocation == at)) {
         return found;
     }
     // 문자열 보간 안의 이름은 참조 위치가 첫 줄로 적혀서 첫 줄에 있는 다른 이름의 자리와 겹친다
@@ -659,7 +725,11 @@ std::optional<Symbol> symbolAtPosition(const SymbolTable& table, const std::stri
             return symbol;
         }
     }
-    return std::nullopt;
+    size_t lineStart = 0;
+    for (int before = 0; before < line; ++before) {
+        lineStart += lines[static_cast<size_t>(before)].size() + 1;
+    }
+    return symbolByName(table, content, lineStart + start, word);
 }
 
 nlohmann::json rangeOf(const Location& location, const std::string& name)

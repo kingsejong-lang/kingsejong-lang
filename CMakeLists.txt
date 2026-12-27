@@ -37,6 +37,8 @@ set(LIB_SOURCES
     src/semantic/SemanticAnalyzer.cpp
     src/types/Type.cpp
     src/runtime/Value.cpp
+    src/runtime/ContainerText.cpp
+    src/runtime/ContainerStorage.cpp
     src/runtime/Environment.cpp
     src/evaluator/Evaluator.cpp
     src/evaluator/Builtin.cpp

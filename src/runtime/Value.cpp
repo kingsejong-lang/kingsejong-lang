@@ -6,13 +6,16 @@
  */
 
 #include "runtime/Value.h"
-#include <algorithm>
+#include "runtime/ContainerStorage.h"
+#include "runtime/ContainerText.h"
 #include "../error/Error.h"
 #include "../types/Type.h"
 #include "lexer/JosaRecognizer.h"
 #include "common/FloatFormat.h"
 #include <sstream>
 #include <cmath>
+#include <functional>
+#include <unordered_set>
 
 namespace kingsejong {
 namespace evaluator {
@@ -84,6 +87,35 @@ const std::unordered_map<std::string, Value>& ClassInstance::fields() const
 }
 
 // ============================================================================
+// 소멸자
+// ============================================================================
+
+Function::~Function()
+{
+    DeferredRelease release;
+    release.take(closure_);
+    release.take(classDef_);
+    release.take(superClassDef_);
+}
+
+ClassInstance::~ClassInstance()
+{
+    DeferredRelease release;
+    for (auto& [name, value] : fields_)
+    {
+        release.take(value);
+    }
+    release.take(classDef_);
+    release.take(target_);
+}
+
+Promise::~Promise()
+{
+    DeferredRelease release;
+    release.take(value_);
+}
+
+// ============================================================================
 // 정적 생성 함수
 // ============================================================================
 
@@ -147,7 +179,7 @@ Value Value::createArray(const std::vector<Value>& elements)
 {
     Value v;
     v.type_ = types::TypeKind::ARRAY;
-    v.data_ = std::make_shared<std::vector<Value>>(elements);
+    v.data_ = std::shared_ptr<std::vector<Value>>(std::make_shared<ArrayStorage>(elements));
     return v;
 }
 
@@ -155,7 +187,7 @@ Value Value::createDictionary(const std::unordered_map<std::string, Value>& dict
 {
     Value v;
     v.type_ = types::TypeKind::DICTIONARY;
-    v.data_ = std::make_shared<std::unordered_map<std::string, Value>>(dict);
+    v.data_ = std::shared_ptr<std::unordered_map<std::string, Value>>(std::make_shared<DictStorage>(dict));
     return v;
 }
 
@@ -337,40 +369,8 @@ std::string Value::toString() const
             return "[내장함수]";
 
         case types::TypeKind::ARRAY:
-        {
-            auto arr = std::get<std::shared_ptr<std::vector<Value>>>(data_);
-            std::string result = "[";
-            for (size_t i = 0; i < arr->size(); ++i)
-            {
-                if (i > 0) result += ", ";
-                result += (*arr)[i].toString();
-            }
-            result += "]";
-            return result;
-        }
-
         case types::TypeKind::DICTIONARY:
-        {
-            auto dict = std::get<std::shared_ptr<std::unordered_map<std::string, Value>>>(data_);
-            // unordered_map 의 순회 순서는 플랫폼마다 다르다. 출력은 키 순으로 고정한다.
-            std::vector<std::string> keys;
-            keys.reserve(dict->size());
-            for (const auto& [key, value] : *dict)
-            {
-                keys.push_back(key);
-            }
-            std::sort(keys.begin(), keys.end());
-            std::string result = "{";
-            bool first = true;
-            for (const auto& key : keys)
-            {
-                if (!first) result += ", ";
-                first = false;
-                result += "\"" + key + "\": " + dict->at(key).toString();
-            }
-            result += "}";
-            return result;
-        }
+            return containerText(*this);
 
         case types::TypeKind::ERROR:
         {
@@ -387,17 +387,7 @@ std::string Value::toString() const
         case types::TypeKind::PROMISE:
         {
             auto promise = std::get<std::shared_ptr<Promise>>(data_);
-            switch (promise->state())
-            {
-                case Promise::State::PENDING:
-                    return "프로미스<대기중>";
-                case Promise::State::FULFILLED:
-                    return "프로미스<이행됨: " + promise->value().toString() + ">";
-                case Promise::State::REJECTED:
-                    return "프로미스<거부됨: " + promise->value().toString() + ">";
-                default:
-                    return "프로미스<알 수 없는 상태>";
-            }
+            return promise->isSettled() ? containerText(*this) : "프로미스<대기중>";
         }
 
         default:
@@ -454,76 +444,8 @@ bool Value::isTruthy() const
 
 namespace
 {
-/// 순환 참조가 있는 배열·딕셔너리를 비교할 때 이미 비교 중인 쌍을 기록한다.
-using EqualsSeen = std::vector<std::pair<const void*, const void*>>;
-
-bool valueEquals(const Value& a, const Value& b, EqualsSeen& seen);
-
-/// 같은 컨테이너 쌍을 다시 만나면 참으로 보고 순환을 끊는다.
-bool enterPair(const void* a, const void* b, EqualsSeen& seen)
-{
-    for (const auto& [x, y] : seen)
-    {
-        if (x == a && y == b)
-        {
-            return false;
-        }
-    }
-    seen.emplace_back(a, b);
-    return true;
-}
-
-bool arrayEquals(const std::vector<Value>& a, const std::vector<Value>& b, EqualsSeen& seen)
-{
-    if (&a == &b)
-    {
-        return true;
-    }
-    if (a.size() != b.size())
-    {
-        return false;
-    }
-    if (!enterPair(&a, &b, seen))
-    {
-        return true;
-    }
-    for (size_t i = 0; i < a.size(); ++i)
-    {
-        if (!valueEquals(a[i], b[i], seen))
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
-bool dictEquals(const std::unordered_map<std::string, Value>& a,
-                const std::unordered_map<std::string, Value>& b, EqualsSeen& seen)
-{
-    if (&a == &b)
-    {
-        return true;
-    }
-    if (a.size() != b.size())
-    {
-        return false;
-    }
-    if (!enterPair(&a, &b, seen))
-    {
-        return true;
-    }
-    for (const auto& [key, value] : a)
-    {
-        auto it = b.find(key);
-        if (it == b.end() || !valueEquals(value, it->second, seen))
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
-bool valueEquals(const Value& a, const Value& b, EqualsSeen& seen)
+/// 컨테이너가 아닌 두 값을 비교한다
+bool scalarEquals(const Value& a, const Value& b)
 {
     // 정수와 실수는 수의 크기로 비교한다 (lessThan 과 같은 규칙, 1 == 1.0)
     if ((a.isInteger() && b.isFloat()) || (a.isFloat() && b.isInteger()))
@@ -565,13 +487,6 @@ bool valueEquals(const Value& a, const Value& b, EqualsSeen& seen)
             return err1->message() == err2->message() && err1->type() == err2->type();
         }
 
-        // 배열과 딕셔너리는 내용으로 비교한다
-        case types::TypeKind::ARRAY:
-            return arrayEquals(a.asArray(), b.asArray(), seen);
-
-        case types::TypeKind::DICTIONARY:
-            return dictEquals(a.asDictionary(), b.asDictionary(), seen);
-
         // 함수, 인스턴스, 프로미스는 같은 객체일 때만 같다
         case types::TypeKind::FUNCTION:
             return a.asFunction() == b.asFunction();
@@ -586,12 +501,123 @@ bool valueEquals(const Value& a, const Value& b, EqualsSeen& seen)
             return false;
     }
 }
+
+struct AddressPairHash
+{
+    size_t operator()(const std::pair<const void*, const void*>& pair) const
+    {
+        const size_t first = std::hash<const void*>{}(pair.first);
+        const size_t second = std::hash<const void*>{}(pair.second);
+        return first ^ (second + 0x9e3779b9u + (first << 6) + (first >> 2));
+    }
+};
+
+/**
+ * @brief 배열과 딕셔너리를 내용으로 비교한다
+ *
+ * 비교할 컨테이너 쌍을 목록에 두고 하나씩 꺼내므로 중첩 깊이만큼 스택을 쓰지 않는다.
+ * 이미 맡은 쌍을 다시 만나면 넘어가서 순환을 끊고, 공유된 값을 한 번만 비교한다.
+ */
+class ContainerComparison
+{
+public:
+    /// 원시 값이면 바로 비교하고, 같은 종류의 컨테이너면 목록에 넣는다. 다르다고 밝혀지면 false
+    bool add(const Value& a, const Value& b)
+    {
+        if (!isContainerPair(a, b))
+        {
+            return scalarEquals(a, b);
+        }
+        pending_.emplace_back(&a, &b);
+        return true;
+    }
+
+    /// 목록이 빌 때까지 비교한다
+    bool run()
+    {
+        while (!pending_.empty())
+        {
+            const auto [a, b] = pending_.back();
+            pending_.pop_back();
+            if (!(a->isArray() ? addElements(a->asArray(), b->asArray())
+                               : addEntries(a->asDictionary(), b->asDictionary())))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static bool isContainerPair(const Value& a, const Value& b)
+    {
+        return (a.isArray() && b.isArray()) || (a.isDictionary() && b.isDictionary());
+    }
+
+private:
+    std::vector<std::pair<const Value*, const Value*>> pending_;
+    std::unordered_set<std::pair<const void*, const void*>, AddressPairHash> seen_;  ///< 이미 맡은 쌍
+
+    bool addElements(const std::vector<Value>& a, const std::vector<Value>& b)
+    {
+        // 같은 컨테이너는 안을 보지 않고 참이다 (NaN 이 들어 있어도)
+        if (&a == &b)
+        {
+            return true;
+        }
+        if (a.size() != b.size())
+        {
+            return false;
+        }
+        if (!seen_.emplace(&a, &b).second)
+        {
+            return true;
+        }
+        for (size_t i = 0; i < a.size(); ++i)
+        {
+            if (!add(a[i], b[i]))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool addEntries(const std::unordered_map<std::string, Value>& a,
+                    const std::unordered_map<std::string, Value>& b)
+    {
+        if (&a == &b)
+        {
+            return true;
+        }
+        if (a.size() != b.size())
+        {
+            return false;
+        }
+        if (!seen_.emplace(&a, &b).second)
+        {
+            return true;
+        }
+        for (const auto& [key, value] : a)
+        {
+            auto it = b.find(key);
+            if (it == b.end() || !add(value, it->second))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+};
 } // namespace
 
 bool Value::equals(const Value& other) const
 {
-    EqualsSeen seen;
-    return valueEquals(*this, other, seen);
+    if (!ContainerComparison::isContainerPair(*this, other))
+    {
+        return scalarEquals(*this, other);
+    }
+    ContainerComparison comparison;
+    return comparison.add(*this, other) && comparison.run();
 }
 
 bool Value::lessThan(const Value& other) const

@@ -36,6 +36,7 @@ set(LIB_SOURCES
     src/parser/Parser.cpp
     src/parser/ParserStatements.cpp
     src/parser/ParserLoops.cpp
+    src/parser/ParserExpressions.cpp
     src/semantic/SemanticAnalyzer.cpp
     src/types/Type.cpp
     src/runtime/Value.cpp

@@ -40,6 +40,7 @@ set(LIB_SOURCES
     src/parser/ParserJosa.cpp
     src/parser/ParserFunctions.cpp
     src/parser/ParserPatterns.cpp
+    src/parser/ParserClasses.cpp
     src/semantic/SemanticAnalyzer.cpp
     src/types/Type.cpp
     src/runtime/Value.cpp

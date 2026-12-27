@@ -93,6 +93,57 @@ void expectReleased(const Wrap& wrap)
     EXPECT_TRUE(watch.expired());
 }
 
+/**
+ * @brief 수를 하나씩 담은 컨테이너를 차례로 이어 만든 고리. 사라질 때 고리를 끊는다
+ *
+ * 배열은 [수, 다음], 딕셔너리는 {"값": 수, "다음": 다음} 이다.
+ */
+class Ring
+{
+public:
+    enum class Kind { ARRAYS, DICTIONARIES, ALTERNATING };
+
+    explicit Ring(const std::vector<int>& numbers, Kind kind = Kind::ARRAYS)
+    {
+        for (size_t i = 0; i < numbers.size(); ++i)
+        {
+            const bool isDict = kind == Kind::DICTIONARIES || (kind == Kind::ALTERNATING && i % 2 == 1);
+            nodes_.push_back(isDict ? dict({{"값", integer(numbers[i])}}) : array({integer(numbers[i])}));
+        }
+        for (size_t i = 0; i < nodes_.size(); ++i)
+        {
+            const Value& next = nodes_[(i + 1) % nodes_.size()];
+            if (nodes_[i].isArray()) nodes_[i].asArray().push_back(next);
+            else nodes_[i].asDictionary()["다음"] = next;
+        }
+    }
+
+    ~Ring()
+    {
+        for (Value& node : nodes_)
+        {
+            if (node.isArray()) node.asArray().clear();
+            else node.asDictionary().clear();
+        }
+    }
+
+    Ring(const Ring&) = delete;
+    Ring& operator=(const Ring&) = delete;
+
+    const Value& head() const { return nodes_.front(); }
+
+private:
+    std::vector<Value> nodes_;
+};
+
+/// 0 을 count 개 담고 마지막만 last 로 바꾼 목록
+std::vector<int> zerosEndingWith(size_t count, int last)
+{
+    std::vector<int> numbers(count, 0);
+    numbers.back() = last;
+    return numbers;
+}
+
 /// 새니타이저나 Valgrind 처럼 느린 실행에서 기본 시간 한도(5초)에 걸리지 않게 한도를 푼다
 class UnlimitedExecution
 {
@@ -320,6 +371,124 @@ TEST(DeepValueTest, ComparesContainerWithNaN)
     EXPECT_FALSE(d.equals(dict({{"값", nan}})));
 }
 
+// 한쪽이 같은 자식을 두 번 담아도 짝이 다르면 따로 비교한다
+TEST(DeepValueTest, ComparesSameChildHeldTwice)
+{
+    const Value x = array({integer(1)});
+    const Value same = array({integer(1)});
+    const Value other = array({integer(2)});
+    EXPECT_TRUE(array({x, x}).equals(array({same, same})));
+    EXPECT_TRUE(array({x, x}).equals(array({same, array({integer(1)})})));
+    EXPECT_FALSE(array({x, x}).equals(array({same, other})));
+    EXPECT_FALSE(array({x, x}).equals(array({other, same})));
+    EXPECT_FALSE(array({same, other}).equals(array({x, x})));
+    EXPECT_FALSE(array({array({x, x}), x}).equals(array({array({same, same}), other})));
+    EXPECT_TRUE(dict({{"왼", x}, {"오른", x}}).equals(dict({{"왼", same}, {"오른", same}})));
+    EXPECT_FALSE(dict({{"왼", x}, {"오른", x}}).equals(dict({{"왼", same}, {"오른", other}})));
+    EXPECT_FALSE(dict({{"왼", x}, {"오른", x}}).equals(dict({{"왼", other}, {"오른", same}})));
+}
+
+// 컨테이너를 많이 연 뒤에는 만난 쌍을 기억한다. 기억하기 시작하는 앞뒤에서 결과가 같은지 본다
+TEST(DeepValueTest, ComparesRepeatedChildAfterManyContainers)
+{
+    const std::vector<std::function<Value(int)>> kinds = {
+        [](int n) { return array({integer(n)}); },
+        [](int n) { return dict({{"값", integer(n)}}); },
+    };
+    for (const auto& make : kinds)
+    {
+        const Value x = make(1);
+        const Value same = make(1);
+        const Value other = make(2);
+        for (int before : {0, 1, 60, 61, 62, 63, 64, 65, 66, 200})
+        {
+            const auto after = [&](const Value& first, const Value& second) {
+                std::vector<Value> elements;
+                for (int i = 0; i < before; ++i)
+                {
+                    elements.push_back(array({integer(i)}));
+                }
+                elements.push_back(first);
+                elements.push_back(second);
+                return array(elements);
+            };
+            EXPECT_TRUE(after(x, x).equals(after(same, same))) << before;
+            EXPECT_TRUE(after(x, x).equals(after(same, make(1)))) << before;
+            EXPECT_FALSE(after(x, x).equals(after(same, other))) << before;
+            EXPECT_FALSE(after(same, other).equals(after(x, x))) << before;
+        }
+    }
+}
+
+// 층마다 아래층을 두 번 담으므로 만난 쌍을 기억하지 않으면 끝나지 않는다
+TEST(DeepValueTest, ComparesSharedLayers)
+{
+    for (int depth : {1, 62, 63, 64, 65, 66, 130})
+    {
+        const Wrap twice = [](const Value& v) { return array({v, v}); };
+        const Value left = nest(array({integer(1)}), twice, depth);
+        EXPECT_TRUE(left.equals(nest(array({integer(1)}), twice, depth))) << depth;
+        EXPECT_FALSE(left.equals(nest(array({integer(2)}), twice, depth))) << depth;
+
+        // 가장 오른쪽 끝의 값 하나만 다르다
+        Value equalLayer = array({integer(1)});
+        Value lastDiffers = array({integer(2)});
+        for (int i = 0; i < depth; ++i)
+        {
+            lastDiffers = array({equalLayer, lastDiffers});
+            equalLayer = array({equalLayer, equalLayer});
+        }
+        EXPECT_FALSE(left.equals(lastDiffers)) << depth;
+        EXPECT_FALSE(lastDiffers.equals(left)) << depth;
+    }
+}
+
+TEST(DeepValueTest, ComparesLongRings)
+{
+    for (const Ring::Kind kind : {Ring::Kind::ARRAYS, Ring::Kind::DICTIONARIES, Ring::Kind::ALTERNATING})
+    {
+        for (size_t length : {1, 2, 62, 63, 64, 65, 66, 130})
+        {
+            const Ring a(zerosEndingWith(length, 1), kind);
+            const Ring b(zerosEndingWith(length, 1), kind);
+            const Ring c(zerosEndingWith(length, 2), kind);
+            EXPECT_TRUE(a.head().equals(b.head())) << length;
+            EXPECT_FALSE(a.head().equals(c.head())) << length;
+        }
+    }
+}
+
+// 고리를 따라가며 만나는 값이 끝없이 같으면 고리의 길이가 달라도 같다
+TEST(DeepValueTest, ComparesRingsOfDifferentLengths)
+{
+    const Ring one({0});
+    const Ring two({0, 0});
+    const Ring three({0, 0, 0});
+    EXPECT_TRUE(one.head().equals(two.head()));
+    EXPECT_TRUE(two.head().equals(three.head()));
+    EXPECT_TRUE(Ring({1, 2}).head().equals(Ring({1, 2, 1, 2}).head()));
+    EXPECT_FALSE(Ring({1, 2}).head().equals(Ring({1, 2, 1}).head()));
+    EXPECT_FALSE(Ring({1, 2, 1}).head().equals(Ring({1, 2}).head()));
+
+    const Ring shorter(std::vector<int>(63, 0));
+    const Ring longer(std::vector<int>(65, 0));
+    const Ring different(zerosEndingWith(65, 1));
+    EXPECT_TRUE(shorter.head().equals(longer.head()));
+    EXPECT_FALSE(shorter.head().equals(different.head()));
+    EXPECT_FALSE(different.head().equals(shorter.head()));
+}
+
+TEST(DeepValueTest, ComparesRingsOfMixedContainers)
+{
+    const std::vector<int> numbers(100, 0);
+    const Ring alternating(numbers, Ring::Kind::ALTERNATING);
+    EXPECT_TRUE(alternating.head().equals(Ring(std::vector<int>(98, 0), Ring::Kind::ALTERNATING).head()));
+    EXPECT_FALSE(alternating.head().equals(Ring(numbers, Ring::Kind::ARRAYS).head()));
+    EXPECT_FALSE(alternating.head().equals(Ring(numbers, Ring::Kind::DICTIONARIES).head()));
+    // 길이가 홀수면 마지막 배열 다음에 첫 배열이 와서 어긋난다
+    EXPECT_FALSE(alternating.head().equals(Ring(std::vector<int>(99, 0), Ring::Kind::ALTERNATING).head()));
+}
+
 // ============================================================================
 // 해제
 // ============================================================================
@@ -356,7 +525,8 @@ TEST(DeepValueTest, ReleasesDeepScopes)
 {
     const size_t baseline = Environment::liveCount();
     auto env = std::make_shared<Environment>();
-    for (int i = 0; i < kDepth; ++i)
+    // 환경의 소멸자는 스택을 적게 써서 다른 값보다 깊어야 재귀가 드러난다
+    for (int i = 0; i < 2 * kDepth; ++i)
     {
         env = env->createEnclosed();
     }

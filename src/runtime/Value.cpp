@@ -513,34 +513,23 @@ struct AddressPairHash
 };
 
 /**
- * @brief 배열과 딕셔너리를 내용으로 비교한다
+ * @brief 두 값을 앞에서부터 비교한다. 배열과 딕셔너리는 내용으로 비교한다
  *
- * 비교할 컨테이너 쌍을 목록에 두고 하나씩 꺼내므로 중첩 깊이만큼 스택을 쓰지 않는다.
- * 이미 맡은 쌍을 다시 만나면 넘어가서 순환을 끊고, 공유된 값을 한 번만 비교한다.
+ * 열어 둔 컨테이너 쌍을 프레임으로 쌓고 맨 위 프레임의 다음 요소를 하나씩 비교하므로, 중첩 깊이만큼
+ * 네이티브 스택을 쓰지 않고 다른 값을 만나면 바로 끝난다.
  */
-class ContainerComparison
+class ValueComparison
 {
 public:
-    /// 원시 값이면 바로 비교하고, 같은 종류의 컨테이너면 목록에 넣는다. 다르다고 밝혀지면 false
-    bool add(const Value& a, const Value& b)
+    bool equal(const Value& a, const Value& b)
     {
-        if (!isContainerPair(a, b))
+        if (!compare(a, b))
         {
-            return scalarEquals(a, b);
+            return false;
         }
-        pending_.emplace_back(&a, &b);
-        return true;
-    }
-
-    /// 목록이 빌 때까지 비교한다
-    bool run()
-    {
-        while (!pending_.empty())
+        while (!frames_.empty())
         {
-            const auto [a, b] = pending_.back();
-            pending_.pop_back();
-            if (!(a->isArray() ? addElements(a->asArray(), b->asArray())
-                               : addEntries(a->asDictionary(), b->asDictionary())))
+            if (!advance())
             {
                 return false;
             }
@@ -548,16 +537,47 @@ public:
         return true;
     }
 
-    static bool isContainerPair(const Value& a, const Value& b)
+private:
+    using Array = std::vector<Value>;
+    using Dict = std::unordered_map<std::string, Value>;
+
+    /// 비교하는 중인 컨테이너 쌍. 배열이나 딕셔너리 가운데 한쪽만 채운다
+    struct Frame
     {
-        return (a.isArray() && b.isArray()) || (a.isDictionary() && b.isDictionary());
+        Frame(const Array& a, const Array& b) : arrayA(&a), arrayB(&b) {}
+        Frame(const Dict& a, const Dict& b) : dictA(&a), dictB(&b), entry(a.begin()) {}
+
+        const Array* arrayA = nullptr;
+        const Array* arrayB = nullptr;
+        size_t index = 0;               ///< 다음에 비교할 요소 번호
+        const Dict* dictA = nullptr;
+        const Dict* dictB = nullptr;
+        Dict::const_iterator entry{};   ///< 다음에 비교할 dictA 의 항목
+    };
+
+    /// 이만큼 여는 동안은 만난 쌍을 적지 않는다. 작은 값의 비교가 해시 집합의 비용을 내지 않는다
+    static constexpr size_t kUnrecordedOpens = 64;
+
+    std::vector<Frame> frames_;
+    size_t openCount_ = 0;
+    std::unordered_set<std::pair<const void*, const void*>, AddressPairHash> opened_;  ///< 이미 연 쌍
+
+    /// 원시 값이면 바로 비교하고, 같은 종류의 컨테이너면 연다. 다르다고 밝혀지면 false
+    bool compare(const Value& a, const Value& b)
+    {
+        if (a.isArray() && b.isArray())
+        {
+            return open(a.asArray(), b.asArray());
+        }
+        if (a.isDictionary() && b.isDictionary())
+        {
+            return open(a.asDictionary(), b.asDictionary());
+        }
+        return scalarEquals(a, b);
     }
 
-private:
-    std::vector<std::pair<const Value*, const Value*>> pending_;
-    std::unordered_set<std::pair<const void*, const void*>, AddressPairHash> seen_;  ///< 이미 맡은 쌍
-
-    bool addElements(const std::vector<Value>& a, const std::vector<Value>& b)
+    template <typename Container>
+    bool open(const Container& a, const Container& b)
     {
         // 같은 컨테이너는 안을 보지 않고 참이다 (NaN 이 들어 있어도)
         if (&a == &b)
@@ -568,43 +588,58 @@ private:
         {
             return false;
         }
-        if (!seen_.emplace(&a, &b).second)
+        if (a.empty())
         {
             return true;
         }
-        for (size_t i = 0; i < a.size(); ++i)
+        // 이미 연 쌍은 같다고 본다. 다르면 그 쌍을 비교하는 쪽이 끝낸다. 순환은 적기 시작한 뒤에 끊긴다
+        if (openCount_ >= kUnrecordedOpens && !opened_.emplace(&a, &b).second)
         {
-            if (!add(a[i], b[i]))
-            {
-                return false;
-            }
+            return true;
         }
+        ++openCount_;
+        frames_.emplace_back(a, b);
         return true;
     }
 
-    bool addEntries(const std::unordered_map<std::string, Value>& a,
-                    const std::unordered_map<std::string, Value>& b)
+    /// 맨 위 쌍의 남은 요소를 비교한다. 안쪽 쌍을 열면 멈추고, 다 비교했으면 닫는다. 다르면 false
+    bool advance()
     {
-        if (&a == &b)
+        const size_t depth = frames_.size();
+        Frame& frame = frames_.back();
+        // 안쪽 쌍을 열면 frame 이 무효가 되므로 위치를 먼저 옮기고, 열었으면 바로 돌아간다
+        if (frame.arrayA)
         {
-            return true;
-        }
-        if (a.size() != b.size())
-        {
-            return false;
-        }
-        if (!seen_.emplace(&a, &b).second)
-        {
-            return true;
-        }
-        for (const auto& [key, value] : a)
-        {
-            auto it = b.find(key);
-            if (it == b.end() || !add(value, it->second))
+            while (frame.index < frame.arrayA->size())
             {
-                return false;
+                const size_t index = frame.index++;
+                if (!compare((*frame.arrayA)[index], (*frame.arrayB)[index]))
+                {
+                    return false;
+                }
+                if (frames_.size() > depth)
+                {
+                    return true;
+                }
             }
         }
+        else
+        {
+            while (frame.entry != frame.dictA->end())
+            {
+                const auto& [key, value] = *frame.entry++;
+                const auto other = frame.dictB->find(key);
+                if (other == frame.dictB->end() || !compare(value, other->second))
+                {
+                    return false;
+                }
+                if (frames_.size() > depth)
+                {
+                    return true;
+                }
+            }
+        }
+        frames_.pop_back();
         return true;
     }
 };
@@ -612,12 +647,12 @@ private:
 
 bool Value::equals(const Value& other) const
 {
-    if (!ContainerComparison::isContainerPair(*this, other))
+    // 배열도 딕셔너리도 아니면 프레임을 준비할 필요가 없다
+    if (!isArray() && !isDictionary())
     {
         return scalarEquals(*this, other);
     }
-    ContainerComparison comparison;
-    return comparison.add(*this, other) && comparison.run();
+    return ValueComparison().equal(*this, other);
 }
 
 bool Value::lessThan(const Value& other) const

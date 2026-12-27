@@ -28,6 +28,31 @@ ParseResult parseCode(const std::string& code)
     return ParseResult{std::move(program), parser.errors(), parser.errorDetails()};
 }
 
+const ast::MatchExpression* firstMatchExpression(const ast::Program* program)
+{
+    if (!program || program->statements().empty())
+    {
+        return nullptr;
+    }
+    auto* exprStmt = ast::node_cast<ast::ExpressionStatement>(program->statements()[0].get());
+    if (!exprStmt)
+    {
+        return nullptr;
+    }
+    if (auto* match = ast::node_cast<ast::MatchExpression>(exprStmt->expression()))
+    {
+        return match;
+    }
+    if (auto* call = ast::node_cast<ast::CallExpression>(exprStmt->expression()))
+    {
+        if (!call->arguments().empty())
+        {
+            return ast::node_cast<ast::MatchExpression>(call->arguments()[0].get());
+        }
+    }
+    return nullptr;
+}
+
 } // namespace
 
 // ============================================================================
@@ -195,4 +220,149 @@ TEST(PatternParseTest, ValidMatchBodiesWithBracesAndTrailingUnclosedMatch)
     auto unclosed = parseCode("1 에 대해 { 1 -> 2");
     ASSERT_EQ(unclosed.errors.size(), 1u);
     EXPECT_EQ(unclosed.errors[0], "패턴 매칭에는 '}'가 필요합니다");
+}
+
+// ============================================================================
+// 음수 리터럴 패턴 (4.2)
+// ============================================================================
+
+TEST(PatternParseTest, NegativeIntegerPatternFoldsToIntegerLiteral)
+{
+    auto res = parseCode(R"(출력(x 에 대해 { -1 -> "음" _ -> "기타" }))");
+    ASSERT_TRUE(res.errors.empty()) << (res.errors.empty() ? "" : res.errors[0]);
+
+    const auto* match = firstMatchExpression(res.program.get());
+    ASSERT_NE(match, nullptr);
+    ASSERT_EQ(match->cases().size(), 2u);
+
+    const auto* litPat = ast::node_cast<ast::LiteralPattern>(match->cases()[0].pattern());
+    ASSERT_NE(litPat, nullptr);
+
+    const auto* intLit = ast::node_cast<ast::IntegerLiteral>(litPat->value());
+    ASSERT_NE(intLit, nullptr);
+    EXPECT_EQ(intLit->value(), -1);
+    EXPECT_TRUE(intLit->spelling().empty());
+    EXPECT_EQ(intLit->location().line, 1);
+    EXPECT_EQ(intLit->location().column, 23); // '-' 위치 (바이트 열)
+    EXPECT_EQ(litPat->location().line, 1);
+    EXPECT_EQ(litPat->location().column, 23);
+}
+
+TEST(PatternParseTest, NegativeFloatPatternFoldsToFloatLiteral)
+{
+    auto res = parseCode(R"(출력(y 에 대해 { -2.5 -> "맞음" _ -> "틀림" }))");
+    ASSERT_TRUE(res.errors.empty()) << (res.errors.empty() ? "" : res.errors[0]);
+
+    const auto* match = firstMatchExpression(res.program.get());
+    ASSERT_NE(match, nullptr);
+    ASSERT_EQ(match->cases().size(), 2u);
+
+    const auto* litPat = ast::node_cast<ast::LiteralPattern>(match->cases()[0].pattern());
+    ASSERT_NE(litPat, nullptr);
+
+    const auto* floatLit = ast::node_cast<ast::FloatLiteral>(litPat->value());
+    ASSERT_NE(floatLit, nullptr);
+    EXPECT_DOUBLE_EQ(floatLit->value(), -2.5);
+    EXPECT_TRUE(floatLit->spelling().empty());
+    EXPECT_EQ(floatLit->location().line, 1);
+    EXPECT_EQ(floatLit->location().column, 23); // '-' 위치 (바이트 열)
+}
+
+TEST(PatternParseTest, NegativeHexAndScientificPreserveSpelling)
+{
+    auto res = parseCode("출력(x 에 대해 {\n  -0x10 -> 1\n  -1e3 -> 2\n  _ -> 0\n})");
+    ASSERT_TRUE(res.errors.empty()) << (res.errors.empty() ? "" : res.errors[0]);
+
+    const auto* match = firstMatchExpression(res.program.get());
+    ASSERT_NE(match, nullptr);
+    ASSERT_EQ(match->cases().size(), 3u);
+
+    const auto* hexPat = ast::node_cast<ast::LiteralPattern>(match->cases()[0].pattern());
+    ASSERT_NE(hexPat, nullptr);
+    const auto* hexLit = ast::node_cast<ast::IntegerLiteral>(hexPat->value());
+    ASSERT_NE(hexLit, nullptr);
+    EXPECT_EQ(hexLit->value(), -16);
+    EXPECT_EQ(hexLit->spelling(), "-0x10");
+
+    const auto* sciPat = ast::node_cast<ast::LiteralPattern>(match->cases()[1].pattern());
+    ASSERT_NE(sciPat, nullptr);
+    const auto* sciLit = ast::node_cast<ast::FloatLiteral>(sciPat->value());
+    ASSERT_NE(sciLit, nullptr);
+    EXPECT_DOUBLE_EQ(sciLit->value(), -1000.0);
+    EXPECT_EQ(sciLit->spelling(), "-1e3");
+}
+
+TEST(PatternParseTest, NegativeBinaryExpressionStaysExpression)
+{
+    auto res = parseCode(R"(출력(1 에 대해 { -1 + 2 -> "맞음" _ -> "틀림" }))");
+    ASSERT_TRUE(res.errors.empty()) << (res.errors.empty() ? "" : res.errors[0]);
+
+    const auto* match = firstMatchExpression(res.program.get());
+    ASSERT_NE(match, nullptr);
+    ASSERT_EQ(match->cases().size(), 2u);
+
+    const auto* litPat = ast::node_cast<ast::LiteralPattern>(match->cases()[0].pattern());
+    ASSERT_NE(litPat, nullptr);
+    EXPECT_NE(ast::node_cast<ast::BinaryExpression>(litPat->value()), nullptr);
+}
+
+TEST(PatternParseTest, NegativeInt64MinHexNotFolded)
+{
+    auto res = parseCode("출력(x 에 대해 { -0x8000000000000000 -> 1 _ -> 0 })");
+    ASSERT_TRUE(res.errors.empty()) << (res.errors.empty() ? "" : res.errors[0]);
+
+    const auto* match = firstMatchExpression(res.program.get());
+    ASSERT_NE(match, nullptr);
+    ASSERT_EQ(match->cases().size(), 2u);
+
+    const auto* litPat = ast::node_cast<ast::LiteralPattern>(match->cases()[0].pattern());
+    ASSERT_NE(litPat, nullptr);
+    EXPECT_EQ(ast::node_cast<ast::IntegerLiteral>(litPat->value()), nullptr);
+    EXPECT_NE(ast::node_cast<ast::UnaryExpression>(litPat->value()), nullptr);
+}
+
+TEST(PatternParseTest, NegativeIntegerOverflowProducesSingleErrorWithoutCrash)
+{
+    auto res = parseCode("출력(x 에 대해 { -99999999999999999999999999 -> 1 _ -> 0 })");
+    ASSERT_EQ(res.errors.size(), 1u);
+    EXPECT_NE(res.errors[0].find("정수로 변환할 수 없습니다"), std::string::npos);
+}
+
+TEST(PatternParseTest, NegativeNonNumberPatternProducesSingleError)
+{
+    auto res = parseCode("출력(1 에 대해 { -x -> 1 _ -> 0 })");
+    ASSERT_EQ(res.errors.size(), 1u);
+    EXPECT_NE(res.errors[0].find("알 수 없는 패턴"), std::string::npos);
+    EXPECT_EQ(res.details[0].location.line, 1);
+    EXPECT_EQ(res.details[0].location.column, 23); // '-' 위치 (바이트 열)
+}
+
+TEST(PatternParseTest, NestedArrayNegativeLiteralsFolded)
+{
+    auto res = parseCode("출력([[1, -1], -2.5] 에 대해 { [[a, -1], -2.5] -> a _ -> 0 })");
+    ASSERT_TRUE(res.errors.empty()) << (res.errors.empty() ? "" : res.errors[0]);
+
+    const auto* match = firstMatchExpression(res.program.get());
+    ASSERT_NE(match, nullptr);
+    ASSERT_EQ(match->cases().size(), 2u);
+
+    const auto* outerArr = ast::node_cast<ast::ArrayPattern>(match->cases()[0].pattern());
+    ASSERT_NE(outerArr, nullptr);
+    ASSERT_EQ(outerArr->elements().size(), 2u);
+
+    const auto* innerArr = ast::node_cast<ast::ArrayPattern>(outerArr->elements()[0].get());
+    ASSERT_NE(innerArr, nullptr);
+    ASSERT_EQ(innerArr->elements().size(), 2u);
+
+    const auto* negIntPat = ast::node_cast<ast::LiteralPattern>(innerArr->elements()[1].get());
+    ASSERT_NE(negIntPat, nullptr);
+    const auto* negInt = ast::node_cast<ast::IntegerLiteral>(negIntPat->value());
+    ASSERT_NE(negInt, nullptr);
+    EXPECT_EQ(negInt->value(), -1);
+
+    const auto* negFloatPat = ast::node_cast<ast::LiteralPattern>(outerArr->elements()[1].get());
+    ASSERT_NE(negFloatPat, nullptr);
+    const auto* negFloat = ast::node_cast<ast::FloatLiteral>(negFloatPat->value());
+    ASSERT_NE(negFloat, nullptr);
+    EXPECT_DOUBLE_EQ(negFloat->value(), -2.5);
 }

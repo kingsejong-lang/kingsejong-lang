@@ -4,6 +4,7 @@
  */
 
 #include "Parser.h"
+#include "common/CheckedInt.h"
 
 namespace kingsejong {
 namespace parser {
@@ -135,7 +136,11 @@ std::unique_ptr<Pattern> Parser::parsePattern()
         return parseArrayPattern();
     }
 
-    if (curTokenIs(TokenType::INTEGER) || curTokenIs(TokenType::FLOAT) ||
+    bool negativeNumber = curTokenIs(TokenType::MINUS) &&
+                          (peekTokenIs(TokenType::INTEGER) || peekTokenIs(TokenType::FLOAT));
+
+    if (negativeNumber ||
+        curTokenIs(TokenType::INTEGER) || curTokenIs(TokenType::FLOAT) ||
         curTokenIs(TokenType::STRING) || curTokenIs(TokenType::CHAM) ||
         curTokenIs(TokenType::GEOJIT))
     {
@@ -145,6 +150,40 @@ std::unique_ptr<Pattern> Parser::parsePattern()
         {
             return nullptr;
         }
+
+        if (negativeNumber)
+        {
+            if (auto* unary = node_cast<UnaryExpression>(value.get()))
+            {
+                if (!unary->operand())
+                {
+                    return nullptr;
+                }
+                if (unary->op() == "-")
+                {
+                    if (auto* intLit = node_cast<IntegerLiteral>(unary->operand()))
+                    {
+                        if (!common::negationOverflows(intLit->value()))
+                        {
+                            std::string spelling = intLit->spelling().empty()
+                                ? std::string()
+                                : "-" + intLit->spelling();
+                            value = std::make_unique<IntegerLiteral>(-intLit->value(), std::move(spelling));
+                            value->setLocation(startLoc);
+                        }
+                    }
+                    else if (auto* floatLit = node_cast<FloatLiteral>(unary->operand()))
+                    {
+                        std::string spelling = floatLit->spelling().empty()
+                            ? std::string()
+                            : "-" + floatLit->spelling();
+                        value = std::make_unique<FloatLiteral>(-floatLit->value(), std::move(spelling));
+                        value->setLocation(startLoc);
+                    }
+                }
+            }
+        }
+
         auto pattern = std::make_unique<LiteralPattern>(std::move(value));
         pattern->setLocation(startLoc);
         return pattern;

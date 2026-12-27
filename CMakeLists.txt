@@ -94,6 +94,7 @@ set(LIB_SOURCES
     src/korean_ir/InflectionNormalizer.cpp
     src/korean_ir/KoreanIRCompiler.cpp
     src/korean_ir/ConditionCompiler.cpp
+    src/korean_ir/StructuralAmbiguity.cpp
     src/korean_ir/LockEntry.cpp
     src/korean_ir/ConstraintGuard.cpp
     src/korean_ir/TextUtil.cpp

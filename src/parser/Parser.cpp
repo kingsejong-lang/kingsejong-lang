@@ -153,6 +153,14 @@ void Parser::registerInfixFn(TokenType type, InfixParseFn fn)
 
 void Parser::nextToken()
 {
+    if (curToken_.type == TokenType::LBRACE)
+    {
+        ++braceDepth_;
+    }
+    else if (curToken_.type == TokenType::RBRACE)
+    {
+        --braceDepth_;
+    }
     curToken_ = peekToken_;
     peekToken_ = peekPeekToken_;
     peekPeekToken_ = peekPeekPeekToken_;

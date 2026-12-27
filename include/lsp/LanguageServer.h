@@ -431,9 +431,9 @@ private:
      *   }
      * }
      *
-     * 심볼의 정의와 모든 참조를 새 이름으로 변경한다. 프로그램의 뜻이 그대로라고 확신할 수
-     * 없으면(planRename 참고) 고치지 않고 이유를 담은 RequestFailed 오류로 답한다.
-     * newName 이 비어 있거나 커서 위치에 심볼이 없으면 null 을 돌려준다.
+     * 커서의 이름과 같은 변수일 수 있는 자리를 모두 새 이름으로 변경한다. 프로그램의 뜻이
+     * 그대로라고 확신할 수 없으면(planRename 참고) 고치지 않고 이유를 담은 RequestFailed 오류로 답한다.
+     * newName 이 비어 있거나 커서 위치에 바꿀 이름이 없으면 null 을 돌려준다.
      *
      * Preconditions:
      * - getDocument(uri) != nullptr

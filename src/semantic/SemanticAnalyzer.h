@@ -113,6 +113,11 @@ public:
     }
 
     /**
+     * @brief 식별자가 builtin 함수인지 확인
+     */
+    bool isBuiltinFunction(const std::string& name) const;
+
+    /**
      * @brief 에러 초기화 (테스트용)
      */
     void clearErrors()
@@ -148,11 +153,6 @@ private:
      * @brief Builtin 함수 목록 초기화
      */
     void initBuiltinFunctions();
-
-    /**
-     * @brief 식별자가 builtin 함수인지 확인
-     */
-    bool isBuiltinFunction(const std::string& name) const;
 
     // ========================================================================
     // Phase 1+2: Symbol Table 구축 및 이름 해석 (통합)

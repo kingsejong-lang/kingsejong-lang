@@ -11,6 +11,7 @@
 #include "version/Version.h"
 #include "lsp/LspUtils.h"
 #include "lexer/Lexer.h"
+#include "module/ModuleLoader.h"
 #include "parser/Parser.h"
 #include <algorithm>
 #include <stdexcept>
@@ -959,21 +960,23 @@ nlohmann::json LanguageServer::handleTextDocumentRename(const nlohmann::json& pa
         throw std::runtime_error("Document not found: " + uri);
     }
 
-    const SymbolTable& table = symbolsOf(uri);
-    auto symbol = symbolAtPosition(table, uri, doc->content, position["line"], position["character"]);
-    // 구문 오류 때문에 심볼을 찾지 못했을 수 있다. 그때는 결과 없음이 아니라 이유를 알린다
-    const RenamePlan plan = symbol ? planRename(doc->content, uri, table, *symbol, newName)
-                                   : RenamePlan{{}, syntaxProblem(doc->content)};
+    // 진단과 같은 방법으로 문서 위치 기준으로 모듈을 찾는다 (설치된 stdlib 와 KINGSEJONG_PATH 도 본다)
+    const auto resolve = [](const std::string& modulePath, const std::string& fromFile) {
+        module::ModuleLoader loader(".");
+        return loader.resolvePath(modulePath, fromFile);
+    };
+    const RenamePlan plan =
+        planRename(doc->content, uri, position["line"], position["character"], newName, resolve);
     if (!plan.problem.empty()) {
         throw RequestFailedError("이름을 바꾸지 않았습니다: " + plan.problem);
     }
-    if (!symbol.has_value()) {
+    if (plan.edits.empty()) {
         return nullptr;
     }
 
     nlohmann::json edits = nlohmann::json::array();
     for (const auto& place : plan.edits) {
-        edits.push_back({{"range", rangeOf(place, symbol->name)}, {"newText", newName}});
+        edits.push_back({{"range", rangeOf(place, plan.name)}, {"newText", newName}});
     }
     return {{"changes", {{uri, edits}}}};
 }

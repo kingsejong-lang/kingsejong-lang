@@ -403,16 +403,23 @@ class Lsp:
                 return msg
             self.notes.append(msg)
 
-    def initialize(self, options: Any = None) -> dict[str, Any]:
-        """``initialize`` 와 ``initialized`` 를 보내고 결과(capabilities 등)를 돌려준다."""
-        params: dict[str, Any] = {
+    def initialize(
+        self,
+        params: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """``initialize`` 와 ``initialized`` 를 보내고 결과(capabilities 등)를 돌려준다.
+
+        ``params`` 는 LSP ``InitializeParams`` 최상위 필드를 기본값에 얕게 덮어쓴다.
+        예: ``client.initialize({"initializationOptions": {"lint": {"enable": False}}})``
+        """
+        payload: dict[str, Any] = {
             "processId": None,
             "rootUri": None,
             "capabilities": {},
         }
-        if options is not None:
-            params["initializationOptions"] = options
-        resp = self.request("initialize", params)
+        if params is not None:
+            payload = {**payload, **params}
+        resp = self.request("initialize", payload)
         if "error" in resp:
             raise AssertionError(f"initialize failed: {resp['error']}")
         self.notify("initialized", {})

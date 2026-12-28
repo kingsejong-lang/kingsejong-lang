@@ -79,6 +79,7 @@ class MyLspTest(unittest.TestCase):
     def test_hover(self) -> None:
         uri = "file:///example.ksj"
         with Lsp() as client:
+            # 최상위 InitializeParams 를 덮어쓰려면 사전을 넘긴다(예: {"initializationOptions": {"lint": {"enable": False}}}).
             client.initialize()
             diags = client.open(uri, "값 = 1\n출력(값)\n")
             self.assertEqual(diags, [])

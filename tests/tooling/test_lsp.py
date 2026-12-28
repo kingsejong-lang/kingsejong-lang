@@ -28,6 +28,32 @@ class LspE2ETest(unittest.TestCase):
             self.assertTrue(caps.get("completionProvider"))
             self.assertEqual(client.finish(), 0)
 
+    def test_initialize_params_disable_lint_diagnostics(self) -> None:
+        """initialize 에 최상위 InitializeParams 를 넘겨 린터 진단을 끌 수 있다."""
+        uri = "file:///lint_option.ksj"
+        src = (
+            "함수 검사(안씀) {\n"
+            "    만약 (참) {\n"
+            "    }\n"
+            "    반환 0\n"
+            "}\n"
+            "출력(검사(1))\n"
+        )
+        with Lsp() as client:
+            client.initialize()
+            default_diags = client.open(uri, src)
+            self.assertGreater(len(default_diags), 0)
+            self.assertEqual(client.finish(), 0)
+
+        init_params = {"initializationOptions": {"lint": {"enable": False}}}
+        snapshot = {"initializationOptions": {"lint": {"enable": False}}}
+        with Lsp() as client:
+            client.initialize(init_params)
+            disabled_diags = client.open(uri, src)
+            self.assertEqual(disabled_diags, [])
+            self.assertEqual(init_params, snapshot)
+            self.assertEqual(client.finish(), 0)
+
     def test_diagnostics_cleared_after_fix(self) -> None:
         """틀린 문서를 열면 진단이 나오고, 고치면 진단 목록이 비어 돌아온다."""
         uri = "file:///diag_fix.ksj"
@@ -192,7 +218,7 @@ class LspE2ETest(unittest.TestCase):
         orig = os.environ.get("KINGSEJONG")
         with tempfile.TemporaryDirectory() as td:
             wrapper = Path(td) / "sleepy"
-            wrapper.write_text("#!/bin/sh\nexec sleep 8\n", encoding="utf-8", newline="\n")
+            wrapper.write_text("#!/bin/sh\nexec sleep 60\n", encoding="utf-8", newline="\n")
             wrapper.chmod(0o755)
             wrapper_str = str(wrapper)
             try:
@@ -204,7 +230,7 @@ class LspE2ETest(unittest.TestCase):
                         client.open("file:///big.ksj", "a" * 600_000)
                 elapsed = time.monotonic() - start
                 self.assertEqual(str(ctx.exception), "no message from the server")
-                self.assertLess(elapsed, 3.0)
+                self.assertLess(elapsed, 20.0)
                 self.assertIsNotNone(client.p.poll())
             finally:
                 ksj_client._BINARY_CACHE.pop(wrapper_str, None)

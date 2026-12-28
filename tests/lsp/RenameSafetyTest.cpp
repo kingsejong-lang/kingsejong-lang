@@ -15,6 +15,9 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 
 using json = nlohmann::json;
 using namespace kingsejong::lsp;
@@ -635,7 +638,6 @@ TEST_F(RenameSafetyTest, RefusesDocumentWithSyntaxErrors)
     EXPECT_EQ(rename("file:///a.ksj", 1, 0, "총합"), expected);
 }
 
-// 편집기는 CR 하나도 줄 끝으로 세지만 렉서는 세지 않는다
 // 파서는 닫히지 않은 블록을 문서의 끝에서 끝난 것으로 보고, 함수 머리 뒤의 토큰을 확인하지 않는다.
 // 오류가 없어도 괄호의 짝으로 구한 범위는 믿을 수 없다
 TEST_F(RenameSafetyTest, RefusesDocumentWithUnbalancedBrackets)
@@ -690,6 +692,7 @@ TEST_F(RenameSafetyTest, RefusesDocumentWithUnbalancedBrackets)
     EXPECT_EQ(renameIn("합 = \"{(\" # }\n출력(합)\n", 0, 0, "값"), "0:0-1 값, 1:3-4 값");
 }
 
+// 편집기는 CR 하나도 줄 끝으로 세지만 렉서는 세지 않는다
 TEST_F(RenameSafetyTest, RefusesLoneCarriageReturns)
 {
     const std::string expected = refused("줄 끝이 CR 하나입니다");
@@ -717,7 +720,6 @@ TEST_F(RenameSafetyTest, RefusesKeywordsUnderTheCursor)
     EXPECT_EQ(renameIn(text, 1, 13, "값들"), refused("예약어는 바꿀 수 없습니다 ('로')"));
 }
 
-// 실행기는 내장 함수와 변환·정렬 관용구를 이름으로 찾는다. 그 이름을 새로 만들면 뜻이 달라진다
 // 이름과 조사 사이에 놓인 커서는 이름에 있다
 TEST_F(RenameSafetyTest, CursorBetweenNameAndParticleIsOnTheName)
 {
@@ -731,6 +733,7 @@ TEST_F(RenameSafetyTest, CursorBetweenNameAndParticleIsOnTheName)
     EXPECT_EQ(renameIn("출력(정수를 문자열로 변환한다)\n", 0, 5, "개수"), refused("예약어는 바꿀 수 없습니다 ('를')"));
 }
 
+// 실행기는 내장 함수와 변환·정렬 관용구를 이름으로 찾는다. 그 이름을 새로 만들면 뜻이 달라진다
 TEST_F(RenameSafetyTest, RefusesNewNameReservedByTheRuntime)
 {
     const std::string text = "함수 네모(a) { 반환 a * a }\n함수 하나더(a) { 반환 a + 1 }\nx = 3\n출력(x를 네모로 하나더)\n";
@@ -958,6 +961,216 @@ TEST_F(RenameSafetyTest, RenamesNamesWithParticlesAndAfterWideCharacters)
     EXPECT_EQ(renameIn("행가 1부터 3까지 반복한다 {\n    출력(\"😀\" + 행)\n}\n", 0, 0, "번호"), "0:0-1 번호, 1:14-15 번호");
 }
 
+// 함수·생성자·클래스 머리의 경계와 예약어 대입·멤버 접근을 혼동하지 않는다
+TEST_F(RenameSafetyTest, HandlesFunctionConstructorAndClassHeaders)
+{
+    // 함수 대입 뒤의 (x) { ... } 는 함수 정의가 아니다
+    const std::string assignBlock =
+        "x = 1\n"
+        "함수 겉(x) {\n"
+        "    함수 = (x) { 출력(x) }\n"
+        "    반환 x\n"
+        "}\n"
+        "출력(겉(7))\n";
+    EXPECT_EQ(renameIn(assignBlock, 1, 5, "값"), "1:5-6 값, 2:10-11 값, 2:18-19 값, 3:7-8 값");
+
+    // 함수 대입 뒤의 괄호 식을 본문 없는 함수로 오인해 거부하지 않는다
+    EXPECT_EQ(renameIn("값 = 1\n함수 = (1 + 2) * 3\n출력(값)\n", 0, 0, "합"), "0:0-1 합, 2:3-4 합");
+
+    // a.함수 다음 줄의 정상 함수 선언을 놓치지 않는다
+    const std::string afterDotHamsu =
+        "x = 1\n"
+        "a = 0\n"
+        "참 또는 a.함수\n"
+        "함수 f(x) { 반환 x }\n"
+        "출력(f(7), x)\n";
+    EXPECT_EQ(renameIn(afterDotHamsu, 0, 0, "값"), "0:0-1 값, 4:9-10 값");
+
+    // 필드 초깃값 안의 a.생성자() 는 생성자 선언이 아니다
+    const std::string dotCtorInField =
+        "x = 1\n"
+        "a = 0\n"
+        "클래스 통 {\n"
+        "    정수 k = 참 또는 a.생성자()\n"
+        "}\n"
+        "출력(x)\n";
+    EXPECT_EQ(renameIn(dotCtorInField, 0, 0, "값"), "0:0-1 값, 5:3-4 값");
+
+    // a.클래스 다음 줄의 일반 블록을 클래스 본문으로 오인하지 않는다
+    const std::string afterDotClass =
+        "x = 1\n"
+        "b = 2\n"
+        "a = 0\n"
+        "참 또는 a.클래스\n"
+        "b {\n"
+        "    정수 x = 99\n"
+        "    함수 h() { 반환 x }\n"
+        "    출력(h())\n"
+        "}\n";
+    EXPECT_EQ(renameIn(afterDotClass, 0, 0, "값"), "0:0-1 값, 5:7-8 값, 6:16-17 값");
+
+    // 중단·계속·a.함수 뒤 줄의 클래스 선언을 바르게 인식한다
+    const std::string afterBreak =
+        "반복 (참) {\n"
+        "    중단\n"
+        "    클래스 점 { 공개 정수 x = 1 }\n"
+        "}\n"
+        "합 = 1\n"
+        "출력(합)\n";
+    EXPECT_EQ(renameIn(afterBreak, 4, 0, "총합"), "4:0-1 총합, 5:3-4 총합");
+    EXPECT_EQ(renameIn(afterBreak, 2, 8, "위치"), "2:8-9 위치");
+    EXPECT_EQ(renameIn(afterBreak, 2, 18, "좌표"), refused("클래스 멤버는 쓰인 곳을 모두 찾을 수 없습니다 ('x')"));
+
+    const std::string afterContinue =
+        "반복 (참) {\n"
+        "    계속\n"
+        "    클래스 점 { 공개 정수 x = 1 }\n"
+        "}\n"
+        "합 = 1\n"
+        "출력(합)\n";
+    EXPECT_EQ(renameIn(afterContinue, 4, 0, "총합"), "4:0-1 총합, 5:3-4 총합");
+    EXPECT_EQ(renameIn(afterContinue, 2, 8, "위치"), "2:8-9 위치");
+
+    const std::string classAfterDotHamsu =
+        "a = 0\n"
+        "참 또는 a.함수\n"
+        "클래스 점 { 공개 정수 x = 1 }\n"
+        "합 = 1\n"
+        "출력(합, 점())\n";
+    EXPECT_EQ(renameIn(classAfterDotHamsu, 3, 0, "총합"), "3:0-1 총합, 4:3-4 총합");
+    EXPECT_EQ(renameIn(classAfterDotHamsu, 2, 4, "위치"), "2:4-5 위치, 4:6-7 위치");
+
+    // 메서드 이름이 생성자인 경우 생성자로 중복 등록하지 않는다
+    const std::string methodNamedCtor =
+        "클래스 통 {\n"
+        "    공개 함수 생성자(k) { 반환 k }\n"
+        "}\n"
+        "합 = 1\n"
+        "출력(합)\n";
+    EXPECT_EQ(renameIn(methodNamedCtor, 1, 14, "값"), "1:14-15 값, 1:22-23 값");
+    EXPECT_EQ(renameIn(methodNamedCtor, 3, 0, "총합"), "3:0-1 총합, 4:3-4 총합");
+}
+
+// 범위 반복문 머리에서 단항 연산자·키워드 문장 경계를 지키고, 드문 경계 조합은 조용히 틀리지 않는다
+TEST_F(RenameSafetyTest, HandlesRangeHeaderStatementBoundariesAndRareShapes)
+{
+    const std::string bangCase =
+        "x = 1\n"
+        "y = 1\n"
+        "함수 g(v) {\n"
+        "    출력(\"부름\", v)\n"
+        "    반환 v\n"
+        "}\n"
+        "함수 겉(x) {\n"
+        "    시도 { x가 g !y부터 2까지 { 출력(x) } } 오류 (e) { 출력(\"탈\") }\n"
+        "    반환 x\n"
+        "}\n"
+        "출력(겉(7))\n";
+    EXPECT_EQ(renameIn(bangCase, 6, 5, "값"), "6:5-6 값, 7:9-10 값, 7:28-29 값, 8:7-8 값");
+
+    const std::string tildeCase =
+        "x = 1\n"
+        "y = 1\n"
+        "함수 g(v) {\n"
+        "    출력(\"부름\", v)\n"
+        "    반환 v\n"
+        "}\n"
+        "함수 겉(x) {\n"
+        "    시도 { x가 g ~y부터 2까지 { 출력(x) } } 오류 (e) { 출력(\"탈\") }\n"
+        "    반환 x\n"
+        "}\n"
+        "출력(겉(7))\n";
+    EXPECT_EQ(renameIn(tildeCase, 6, 5, "값"), "6:5-6 값, 7:9-10 값, 7:28-29 값, 8:7-8 값");
+
+    const std::string munjaCase =
+        "x = 1\n"
+        "문자 = 함수(v) {\n"
+        "    출력(\"부름\", v)\n"
+        "    반환 v\n"
+        "}\n"
+        "함수 겉(x) {\n"
+        "    y = 1\n"
+        "    시도 { x 가 문자 y + 0부터 2까지 { 출력(x) } } 오류 (e) { 출력(\"탈\") }\n"
+        "    반환 x\n"
+        "}\n"
+        "출력(겉(7))\n";
+    EXPECT_EQ(renameIn(munjaCase, 5, 5, "값"), "5:5-6 값, 7:9-10 값, 7:33-34 값, 8:7-8 값");
+
+    const std::string majimakCase =
+        "x = 1\n"
+        "함수 g(v) {\n"
+        "    출력(\"부름\", v)\n"
+        "    반환 v\n"
+        "}\n"
+        "마지막 = 함수(v) { 반환 v }\n"
+        "함수 겉(x) {\n"
+        "    시도 { x가 g 마지막(1)부터 2까지 { 출력(x) } } 오류 (e) { 출력(\"탈\") }\n"
+        "    반환 x\n"
+        "}\n"
+        "출력(겉(7))\n";
+    EXPECT_EQ(renameIn(majimakCase, 6, 5, "값"), "6:5-6 값, 7:9-10 값, 7:32-33 값, 8:7-8 값");
+
+    // 드문 경계 조합은 4곳 모두 고치거나 AST 방어 장치가 안전하게 거부해야 한다
+    const std::string structureRefused = refused("문서의 구조를 확인할 수 없습니다");
+    const std::string rareAssign =
+        "x = 1\n"
+        "함수 g(v) {\n"
+        "    출력(\"부름\", v)\n"
+        "    반환 v\n"
+        "}\n"
+        "함수 겉(x) {\n"
+        "    시도 { x가 g 오류 = 1부터 2까지 { 출력(x) } } 오류 (e) { 출력(\"탈\") }\n"
+        "    반환 x\n"
+        "}\n"
+        "출력(겉(7))\n";
+    EXPECT_EQ(renameIn(rareAssign, 5, 5, "값"), structureRefused);
+
+    const std::string rareBlock =
+        "x = 1\n"
+        "함수 g(v) {\n"
+        "    출력(\"부름\", v)\n"
+        "    반환 v\n"
+        "}\n"
+        "함수 겉(x) {\n"
+        "    시도 { x가 g { } -1부터 2까지 { 출력(x) } } 오류 (e) { 출력(\"탈\") }\n"
+        "    반환 x\n"
+        "}\n"
+        "출력(겉(7))\n";
+    EXPECT_EQ(renameIn(rareBlock, 5, 5, "값"), structureRefused);
+
+    const std::string rareRangeEnd =
+        "x = 1\n"
+        "y = 1\n"
+        "함수 겉(x) {\n"
+        "    시도 { x가 1 + 2초과 3까지 !y부터 5까지 { 출력(x) } } 오류 (e) { 출력(e) }\n"
+        "    반환 x\n"
+        "}\n"
+        "출력(겉([7]))\n";
+    EXPECT_EQ(renameIn(rareRangeEnd, 2, 5, "값"), structureRefused);
+}
+
+// 괄호로 감싼 범위 반복문 변수도 거부하지 않고 바르게 바꾼다
+TEST_F(RenameSafetyTest, RenamesWithParenthesizedRangeLoopVariable)
+{
+    const std::string withOther =
+        "x = 1\n"
+        "(i)가 1부터 2까지 {\n"
+        "    출력(x, i)\n"
+        "}\n"
+        "출력(x)\n";
+    EXPECT_EQ(renameIn(withOther, 0, 0, "y"), "0:0-1 y, 2:7-8 y, 4:3-4 y");
+    EXPECT_EQ(renameIn(withOther, 1, 1, "j"), "1:1-2 j, 2:10-11 j");
+
+    // 바깥에 같은 이름이 있으면 바깥 묶음에 함께 들어가 안전하게 바뀐다
+    const std::string withOuterSame =
+        "i = 9\n"
+        "(i)가 1부터 2까지 {\n"
+        "    출력(i)\n"
+        "}\n"
+        "출력(i)\n";
+    EXPECT_EQ(renameIn(withOuterSame, 0, 0, "j"), "0:0-1 j, 1:1-2 j, 2:7-8 j, 4:3-4 j");
+}
+
 // ============================================================================
 // 가져온 모듈
 // ============================================================================
@@ -1090,6 +1303,105 @@ TEST_F(RenameModuleTest, MethodNamedImportDoesNotImport)
     // 범위 안의 메서드 호출은 모듈의 이름으로 매개변수를 덮어쓰지 않는다
     EXPECT_EQ(renameBeside(store + "가져오기 \"m\"\n함수 f(총합) {\n    저장소().가져오기(\"m\")\n    반환 총합\n}\n", 4, 5, "값"),
               "main.ksj 4:5-7 값, main.ksj 6:7-9 값");
+}
+
+// 모듈의 함수·메서드·이름 없는 함수 안 가져오기는 따라가지 않고, 맨 바깥 블록 안 가져오기는 따라간다
+TEST_F(RenameModuleTest, IgnoresModuleFunctionImportsAndFollowsTopLevelBlockImports)
+{
+    write("m_inner.ksj", "비밀 = 99\n");
+    write("m_broken.ksj", "함수 (\n");
+    write("m_fn.ksj",
+          "함수 열기() {\n"
+          "    가져오기 \"m_inner\"\n"
+          "    반환 비밀\n"
+          "}\n"
+          "클래스 통 {\n"
+          "    공개 함수 보기() {\n"
+          "        가져오기 \"m_inner\"\n"
+          "        반환 비밀\n"
+          "    }\n"
+          "}\n"
+          "익명 = 함수() {\n"
+          "    가져오기 \"m_inner\"\n"
+          "    반환 비밀\n"
+          "}\n");
+    write("m_fn_bad.ksj",
+          "함수 쓸모() { 반환 1 }\n"
+          "함수 안씀() {\n"
+          "    가져오기 \"없는모듈\"\n"
+          "    가져오기 \"m_broken\"\n"
+          "}\n");
+    write("m_if.ksj", "만약 (참) {\n    가져오기 \"m_inner\"\n}\n");
+    write("m_try.ksj", "시도 { x = 1 } 오류 (e) { } 마지막 {\n    가져오기 \"m_inner\"\n}\n");
+    write("m_block.ksj", "{\n    가져오기 \"m_inner\"\n}\n");
+
+    EXPECT_EQ(renameBeside("비밀 = 1\n가져오기 \"m_fn\"\n출력(열기(), 통().보기(), 익명(), 비밀)\n", 0, 0, "새이름Z"),
+              "main.ksj 0:0-2 새이름Z, main.ksj 2:25-27 새이름Z");
+    EXPECT_EQ(renameBeside("합 = 1\n가져오기 \"m_fn_bad\"\n출력(합, 쓸모())\n", 0, 0, "새이름Z"),
+              "main.ksj 0:0-1 새이름Z, main.ksj 2:3-4 새이름Z");
+    EXPECT_EQ(renameBeside("비밀 = 1\n가져오기 \"m_if\"\n출력(비밀)\n", 0, 0, "새이름Z"),
+              refused("가져온 모듈에 있는 이름입니다 ('비밀')"));
+    EXPECT_EQ(renameBeside("비밀 = 1\n가져오기 \"m_try\"\n출력(비밀)\n", 0, 0, "새이름Z"),
+              refused("가져온 모듈에 있는 이름입니다 ('비밀')"));
+    EXPECT_EQ(renameBeside("비밀 = 1\n가져오기 \"m_block\"\n출력(비밀)\n", 0, 0, "새이름Z"),
+              refused("가져온 모듈에 있는 이름입니다 ('비밀')"));
+}
+
+// 가져온 모듈에서도 AST 구조 어긋남을 검사해 거부한다
+TEST_F(RenameModuleTest, RefusesModuleWithStructureMismatch)
+{
+    write("m_rare.ksj",
+          "x = 1\n"
+          "함수 g(v) { 반환 v }\n"
+          "함수 겉(x) {\n"
+          "    시도 { x가 g 오류 = 1부터 2까지 { 출력(x) } } 오류 (e) { 출력(e) }\n"
+          "    반환 x\n"
+          "}\n");
+    EXPECT_EQ(renameBeside("합 = 1\n가져오기 \"m_rare\"\n출력(합)\n", 0, 0, "총합"),
+              refused("가져온 모듈을 읽을 수 없습니다 ('m_rare')"));
+}
+
+// 일반 파일이 아니거나 16 MiB 를 넘는 모듈은 열기 전에 거부한다
+TEST_F(RenameModuleTest, RefusesOversizedOrSpecialModuleFilesBeforeOpening)
+{
+    // 16 MiB 초과 파일
+    {
+        std::ofstream big(folder / "big_mod.ksj", std::ios::binary);
+        big << "# ";
+        const std::string chunk(1024 * 1024, 'a');
+        for (int i = 0; i < 17; ++i)
+        {
+            big << chunk;
+        }
+        big << "\n";
+    }
+    write("mid_big.ksj", "함수 쓸모() { 반환 1 }\n만약 (거짓) {\n    가져오기 \"big_mod\"\n}\n");
+    EXPECT_EQ(renameBeside("합 = 1\n가져오기 \"mid_big\"\n출력(합, 쓸모())\n", 0, 0, "새이름Z"),
+              refused("가져온 모듈을 읽을 수 없습니다 ('big_mod')"));
+
+    // 디렉터리
+    std::filesystem::create_directories(folder / "dir_mod.ksj");
+    write("mid_dir.ksj", "함수 쓸모() { 반환 1 }\n만약 (거짓) {\n    가져오기 \"dir_mod\"\n}\n");
+    EXPECT_EQ(renameBeside("합 = 1\n가져오기 \"mid_dir\"\n출력(합, 쓸모())\n", 0, 0, "새이름Z"),
+              refused("가져온 모듈을 읽을 수 없습니다 ('dir_mod')"));
+
+#ifndef _WIN32
+    // FIFO (열면 멈추므로 열기 전에 거부해야 한다)
+    const std::filesystem::path fifoPath = folder / "pipe_mod.ksj";
+    ASSERT_EQ(::mkfifo(fifoPath.c_str(), 0600), 0);
+    write("mid_pipe.ksj", "함수 쓸모() { 반환 1 }\n만약 (거짓) {\n    가져오기 \"pipe_mod\"\n}\n");
+    EXPECT_EQ(renameBeside("합 = 1\n가져오기 \"mid_pipe\"\n출력(합, 쓸모())\n", 0, 0, "새이름Z"),
+              refused("가져온 모듈을 읽을 수 없습니다 ('pipe_mod')"));
+
+    // /dev/zero 심볼릭 링크 (열면 메모리를 끝없이 쓰므로 열기 전에 거부해야 한다)
+    if (std::filesystem::exists("/dev/zero"))
+    {
+        std::filesystem::create_symlink("/dev/zero", folder / "zero_mod.ksj");
+        write("mid_zero.ksj", "함수 쓸모() { 반환 1 }\n만약 (거짓) {\n    가져오기 \"zero_mod\"\n}\n");
+        EXPECT_EQ(renameBeside("합 = 1\n가져오기 \"mid_zero\"\n출력(합, 쓸모())\n", 0, 0, "새이름Z"),
+                  refused("가져온 모듈을 읽을 수 없습니다 ('zero_mod')"));
+    }
+#endif
 }
 
 // ============================================================================

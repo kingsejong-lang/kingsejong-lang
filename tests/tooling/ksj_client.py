@@ -164,7 +164,10 @@ class Lsp:
         self._next_id: int = 1
         self._eof: bool = False
         self._queue: queue.Queue[tuple[str, Any]] = queue.Queue()
-        self._write_queue: queue.Queue[bytes | None] = queue.Queue()
+        self._write_queue: queue.Queue[tuple[bytes, threading.Event] | None] = (
+            queue.Queue()
+        )
+        self._write_closed = threading.Event()
         self._stderr_chunks: list[bytes] = []
 
         self.p: subprocess.Popen[bytes] = subprocess.Popen(
@@ -193,19 +196,34 @@ class Lsp:
     def _write_loop(self) -> None:
         stream = self.p.stdin
         if stream is None:
+            self._write_closed.set()
             return
-        while True:
-            item = self._write_queue.get()
-            if item is None:
-                return
-            try:
-                if stream.closed:
+        try:
+            while True:
+                item = self._write_queue.get()
+                if item is None:
                     return
-                stream.write(item)
-                stream.flush()
-            except (BrokenPipeError, OSError, ValueError):
-                # 이미 끝난 서버에 쓰다 나는 오류는 숨기고, 이어지는 읽기가 EOF 예외를 낸다.
-                return
+                data, done = item
+                try:
+                    if stream.closed:
+                        return
+                    stream.write(data)
+                    stream.flush()
+                except (BrokenPipeError, OSError, ValueError):
+                    # 이미 끝난 서버에 쓰다 나는 오류는 숨기고, 이어지는 읽기가 EOF 예외를 낸다.
+                    return
+                finally:
+                    done.set()
+        finally:
+            self._write_closed.set()
+            # 쓰기 스레드 종료 시점에 큐에 남아 대기 중인 호출을 모두 깨운다.
+            while True:
+                try:
+                    pending = self._write_queue.get_nowait()
+                except queue.Empty:
+                    break
+                if pending is not None:
+                    pending[1].set()
 
     def _drain_stderr(self) -> None:
         stream = self.p.stderr
@@ -305,8 +323,20 @@ class Lsp:
                     pass
 
     def raw(self, data: bytes) -> None:
-        """규약에 어긋난 바이트열을 포함해 서버 표준 입력에 순서대로 비동기 전송한다."""
-        self._write_queue.put(data)
+        """규약에 어긋난 바이트열을 포함해 서버 표준 입력에 순서대로 보낸다.
+
+        데이터가 파이프에 다 쓰일 때까지 ``self.timeout`` 한도 안에서 기다리며,
+        한도를 넘으면 ``Timeout("no message from the server")`` 를 던진다.
+        쓰기 스레드가 이미 끝났거나 서버가 닫힌 경우에는 기다리지 않고 돌아온다.
+        """
+        if self._write_closed.is_set():
+            return
+        done = threading.Event()
+        self._write_queue.put((data, done))
+        if self._write_closed.is_set():
+            return
+        if not done.wait(timeout=self.timeout):
+            raise Timeout("no message from the server")
 
     def _send(self, payload: dict[str, Any]) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")

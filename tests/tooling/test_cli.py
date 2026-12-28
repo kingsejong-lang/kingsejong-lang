@@ -181,6 +181,7 @@ class CliE2ETest(unittest.TestCase):
         except ValueError:
             self.skipTest("Windows 에서 실행 파일과 현재 디렉터리가 다른 드라이브에 있어 상대 경로를 만들 수 없다")
 
+        missing_name = "kingsejong_definitely_missing_binary_for_test"
         try:
             os.environ["KINGSEJONG"] = rel_bin
             ksj_client._BINARY_CACHE.pop(rel_bin, None)
@@ -190,12 +191,13 @@ class CliE2ETest(unittest.TestCase):
             self.assertIn("KingSejong", ver.out)
 
             # PATH 에 없는 이름만 지정하면 분명한 오류를 낸다.
-            missing_name = "kingsejong_definitely_missing_binary_for_test"
             os.environ["KINGSEJONG"] = missing_name
             ksj_client._BINARY_CACHE.pop(missing_name, None)
             with self.assertRaises(RuntimeError):
                 run("--version", cwd=work)
         finally:
+            ksj_client._BINARY_CACHE.pop(rel_bin, None)
+            ksj_client._BINARY_CACHE.pop(missing_name, None)
             if orig is None:
                 os.environ.pop("KINGSEJONG", None)
             else:

@@ -160,6 +160,28 @@ class LspE2ETest(unittest.TestCase):
             client.notify("exit")
             self.assertEqual(client.wait(), 0)
 
+    def test_did_open_followed_immediately_by_stdin_close_delivers_diagnostics(self) -> None:
+        """notify 직후 p.stdin 을 닫아도 보낸 메시지가 버려지지 않고 진단이 돌아온다."""
+        uri = "file:///close_after_open.ksj"
+        with Lsp() as client:
+            client.initialize()
+            client.notify(
+                "textDocument/didOpen",
+                {
+                    "textDocument": {
+                        "uri": uri,
+                        "languageId": "kingsejong",
+                        "version": 1,
+                        "text": "x = (\n",
+                    }
+                },
+            )
+            assert client.p.stdin is not None
+            client.p.stdin.close()
+            diags = client.diagnostics(uri)
+            self.assertGreater(len(diags), 0)
+            self.assertEqual(client.wait(), 0)
+
     @unittest.skipIf(
         sys.platform == "win32",
         "Windows 에서는 셸 래퍼 없이 exec sleep 프로세스를 띄우기 어려워 건너뛴다",
@@ -171,9 +193,10 @@ class LspE2ETest(unittest.TestCase):
             wrapper = Path(td) / "sleepy"
             wrapper.write_text("#!/bin/sh\nexec sleep 8\n", encoding="utf-8", newline="\n")
             wrapper.chmod(0o755)
+            wrapper_str = str(wrapper)
             try:
-                os.environ["KINGSEJONG"] = str(wrapper)
-                ksj_client._BINARY_CACHE.pop(str(wrapper), None)
+                os.environ["KINGSEJONG"] = wrapper_str
+                ksj_client._BINARY_CACHE.pop(wrapper_str, None)
                 start = time.monotonic()
                 with Lsp(timeout=0.5) as client:
                     with self.assertRaises(Timeout) as ctx:
@@ -183,6 +206,7 @@ class LspE2ETest(unittest.TestCase):
                 self.assertLess(elapsed, 3.0)
                 self.assertIsNotNone(client.p.poll())
             finally:
+                ksj_client._BINARY_CACHE.pop(wrapper_str, None)
                 if orig is None:
                     os.environ.pop("KINGSEJONG", None)
                 else:

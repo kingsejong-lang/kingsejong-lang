@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import os
+import sys
+import tempfile
+import time
 import unittest
+from pathlib import Path
 
-from ksj_client import Lsp
+import ksj_client
+from ksj_client import Lsp, Timeout
 
 
 class LspE2ETest(unittest.TestCase):
@@ -153,6 +159,34 @@ class LspE2ETest(unittest.TestCase):
             self.assertNotIn("error", shutdown_resp)
             client.notify("exit")
             self.assertEqual(client.wait(), 0)
+
+    @unittest.skipIf(
+        sys.platform == "win32",
+        "Windows 에서는 셸 래퍼 없이 exec sleep 프로세스를 띄우기 어려워 건너뛴다",
+    )
+    def test_large_write_to_unreading_server_times_out_promptly(self) -> None:
+        """입력을 읽지 않는 서버에 큰 문서를 보내도 파이프 쓰기에 막히지 않고 한도 안에 Timeout 난다."""
+        orig = os.environ.get("KINGSEJONG")
+        with tempfile.TemporaryDirectory() as td:
+            wrapper = Path(td) / "sleepy"
+            wrapper.write_text("#!/bin/sh\nexec sleep 8\n", encoding="utf-8", newline="\n")
+            wrapper.chmod(0o755)
+            try:
+                os.environ["KINGSEJONG"] = str(wrapper)
+                ksj_client._BINARY_CACHE.pop(str(wrapper), None)
+                start = time.monotonic()
+                with Lsp(timeout=0.5) as client:
+                    with self.assertRaises(Timeout) as ctx:
+                        client.open("file:///big.ksj", "a" * 600_000)
+                elapsed = time.monotonic() - start
+                self.assertEqual(str(ctx.exception), "no message from the server")
+                self.assertLess(elapsed, 3.0)
+                self.assertIsNotNone(client.p.poll())
+            finally:
+                if orig is None:
+                    os.environ.pop("KINGSEJONG", None)
+                else:
+                    os.environ["KINGSEJONG"] = orig
 
 
 if __name__ == "__main__":

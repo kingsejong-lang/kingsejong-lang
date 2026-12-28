@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
+import ksj_client
 from ksj_client import run
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -168,6 +170,36 @@ class CliE2ETest(unittest.TestCase):
         self.assertEqual(tampered.code, 1)
         self.assertEqual(tampered.out, "")
         self.assertNotEqual(tampered.err.strip(), "")
+
+    def test_relative_kingsejong_path_works_in_other_cwd(self) -> None:
+        """KINGSEJONG 이 상대 경로여도 다른 작업 디렉터리에서 실행 파일을 찾는다."""
+        work = self._make_workdir()
+        orig = os.environ.get("KINGSEJONG")
+        abs_bin = ksj_client._binary()
+        try:
+            rel_bin = os.path.relpath(abs_bin, start=os.getcwd())
+        except ValueError:
+            self.skipTest("Windows 에서 실행 파일과 현재 디렉터리가 다른 드라이브에 있어 상대 경로를 만들 수 없다")
+
+        try:
+            os.environ["KINGSEJONG"] = rel_bin
+            ksj_client._BINARY_CACHE.pop(rel_bin, None)
+            ver = run("--version", cwd=work)
+            self.assertEqual(ver.code, 0)
+            self.assertEqual(ver.err, "")
+            self.assertIn("KingSejong", ver.out)
+
+            # PATH 에 없는 이름만 지정하면 분명한 오류를 낸다.
+            missing_name = "kingsejong_definitely_missing_binary_for_test"
+            os.environ["KINGSEJONG"] = missing_name
+            ksj_client._BINARY_CACHE.pop(missing_name, None)
+            with self.assertRaises(RuntimeError):
+                run("--version", cwd=work)
+        finally:
+            if orig is None:
+                os.environ.pop("KINGSEJONG", None)
+            else:
+                os.environ["KINGSEJONG"] = orig
 
 
 if __name__ == "__main__":

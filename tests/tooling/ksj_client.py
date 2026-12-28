@@ -10,6 +10,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import subprocess
 import threading
 from dataclasses import dataclass
@@ -47,13 +48,37 @@ class Result:
     raw_err: bytes
 
 
+_BINARY_CACHE: dict[str, str] = {}
+
+
 def _binary() -> str:
-    path = os.environ.get("KINGSEJONG", "").strip()
-    if not path:
+    raw = os.environ.get("KINGSEJONG", "").strip()
+    if not raw:
         raise RuntimeError(
             "KINGSEJONG 환경 변수가 비어 있습니다. 실행 파일 경로를 지정하세요."
         )
-    return path
+    cached = _BINARY_CACHE.get(raw)
+    if cached is not None:
+        return cached
+
+    has_sep = (
+        os.sep in raw
+        or (os.altsep is not None and os.altsep in raw)
+        or bool(os.path.splitdrive(raw)[0])
+    )
+    if has_sep:
+        abspath = os.path.abspath(raw)
+        resolved = shutil.which(abspath) or abspath
+    else:
+        found = shutil.which(raw)
+        if found is None:
+            raise RuntimeError(
+                f"KINGSEJONG 실행 파일을 PATH 에서 찾을 수 없습니다: {raw}"
+            )
+        resolved = os.path.abspath(found)
+
+    _BINARY_CACHE[raw] = resolved
+    return resolved
 
 
 def _clean_text(data: bytes) -> str:
@@ -139,6 +164,7 @@ class Lsp:
         self._next_id: int = 1
         self._eof: bool = False
         self._queue: queue.Queue[tuple[str, Any]] = queue.Queue()
+        self._write_queue: queue.Queue[bytes | None] = queue.Queue()
         self._stderr_chunks: list[bytes] = []
 
         self.p: subprocess.Popen[bytes] = subprocess.Popen(
@@ -149,6 +175,8 @@ class Lsp:
             cwd=cwd,
             env=_merge_env(env),
         )
+        self._writer = threading.Thread(target=self._write_loop, daemon=True)
+        self._writer.start()
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._reader.start()
         self._stderr_drainer = threading.Thread(
@@ -161,6 +189,23 @@ class Lsp:
 
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         self._cleanup()
+
+    def _write_loop(self) -> None:
+        stream = self.p.stdin
+        if stream is None:
+            return
+        while True:
+            item = self._write_queue.get()
+            if item is None:
+                return
+            try:
+                if stream.closed:
+                    return
+                stream.write(item)
+                stream.flush()
+            except (BrokenPipeError, OSError, ValueError):
+                # 이미 끝난 서버에 쓰다 나는 오류는 숨기고, 이어지는 읽기가 EOF 예외를 낸다.
+                return
 
     def _drain_stderr(self) -> None:
         stream = self.p.stderr
@@ -225,16 +270,13 @@ class Lsp:
             self._queue.put(("error", exc))
 
     def _cleanup(self) -> None:
-        if self.p.stdin is not None and not self.p.stdin.closed:
-            try:
-                self.p.stdin.close()
-            except OSError:
-                pass
+        self._write_queue.put(None)
 
+        # 쓰는 스레드가 파이프에 막혀 있어도 교착하지 않도록 프로세스를 먼저 끝낸다.
         if self.p.poll() is None:
             try:
                 self.p.terminate()
-                self.p.wait(timeout=2.0)
+                self.p.wait(timeout=1.0)
             except subprocess.TimeoutExpired:
                 self.p.kill()
                 self.p.wait()
@@ -246,26 +288,25 @@ class Lsp:
             except (subprocess.TimeoutExpired, OSError):
                 pass
 
-        for stream in (self.p.stdout, self.p.stderr):
-            if stream is not None and not stream.closed:
+        self._writer.join(timeout=1.0)
+        self._reader.join(timeout=1.0)
+        self._stderr_drainer.join(timeout=1.0)
+
+        # 스레드가 버퍼 잠금을 놓은 뒤에만 파이프를 닫는다.
+        for stream, thread in (
+            (self.p.stdin, self._writer),
+            (self.p.stdout, self._reader),
+            (self.p.stderr, self._stderr_drainer),
+        ):
+            if stream is not None and not stream.closed and not thread.is_alive():
                 try:
                     stream.close()
                 except OSError:
                     pass
 
-        self._reader.join(timeout=1.0)
-        self._stderr_drainer.join(timeout=1.0)
-
     def raw(self, data: bytes) -> None:
-        """규약에 어긋난 바이트열을 포함해 서버 표준 입력에 그대로 보낸다."""
-        if self.p.stdin is None or self.p.stdin.closed:
-            return
-        try:
-            self.p.stdin.write(data)
-            self.p.stdin.flush()
-        except (BrokenPipeError, OSError):
-            # 이미 끝난 서버에 쓰다 나는 오류는 숨기고, 이어지는 읽기가 EOF 예외를 낸다.
-            pass
+        """규약에 어긋난 바이트열을 포함해 서버 표준 입력에 순서대로 비동기 전송한다."""
+        self._write_queue.put(data)
 
     def _send(self, payload: dict[str, Any]) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")

@@ -21,24 +21,41 @@ namespace {
 using namespace kingsejong;
 using namespace kingsejong::lsp;
 
+bool isRepoRoot(const std::filesystem::path& dir)
+{
+    namespace fs = std::filesystem;
+    return fs::is_regular_file(dir / "CMakeLists.txt") && fs::is_directory(dir / "examples") &&
+           fs::is_directory(dir / "stdlib");
+}
+
 std::filesystem::path findRepoRoot()
 {
     namespace fs = std::filesystem;
-    const fs::path cwd = fs::current_path();
-    if (fs::is_directory(cwd / "examples") && fs::is_directory(cwd / "stdlib"))
-    {
-        return cwd;
-    }
-    fs::path dir = fs::path(__FILE__).parent_path();
-    while (!dir.empty() && dir != dir.root_path())
-    {
-        if (fs::is_directory(dir / "examples") && fs::is_directory(dir / "stdlib"))
+    auto climb = [](fs::path dir) -> fs::path {
+        while (!dir.empty())
         {
-            return dir;
+            if (isRepoRoot(dir))
+            {
+                return dir;
+            }
+            const fs::path parent = dir.parent_path();
+            if (parent == dir)
+            {
+                break;
+            }
+            dir = parent;
         }
-        dir = dir.parent_path();
+        return {};
+    };
+
+    const fs::path cwd = fs::current_path();
+    if (const fs::path fromCwd = climb(cwd); !fromCwd.empty())
+    {
+        return fromCwd;
     }
-    return cwd;
+    std::error_code ec;
+    const fs::path fromFile = climb(fs::absolute(fs::path(__FILE__), ec).lexically_normal().parent_path());
+    return fromFile.empty() ? cwd : fromFile;
 }
 
 std::vector<std::filesystem::path> collectKsjFiles(const std::filesystem::path& dir)
@@ -103,11 +120,11 @@ TEST(RenameOracleTest, MatchesAstOnAllExamplesAndStdlib)
 
     for (const auto& path : examples)
     {
-        expectStructureMatchesAst(readFileText(path), path.string());
+        expectStructureMatchesAst(readFileText(path), path.generic_string());
     }
     for (const auto& path : stdlib)
     {
-        expectStructureMatchesAst(readFileText(path), path.string());
+        expectStructureMatchesAst(readFileText(path), path.generic_string());
     }
 }
 

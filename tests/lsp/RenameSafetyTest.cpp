@@ -1199,12 +1199,18 @@ protected:
 
     void write(const std::string& name, const std::string& text)
     {
-        std::ofstream(folder / name) << text;
+        std::ofstream(folder / name, std::ios::binary) << text;
+    }
+
+    static std::string pathToFileUri(const std::filesystem::path& path)
+    {
+        const std::string generic = path.generic_string();
+        return (!generic.empty() && generic[0] == '/') ? ("file://" + generic) : ("file:///" + generic);
     }
 
     std::string renameBeside(const std::string& text, int line, int character, const std::string& newName)
     {
-        const std::string uri = "file://" + (folder / "main.ksj").string();
+        const std::string uri = pathToFileUri(folder / "main.ksj");
         open(uri, text);
         const std::string answer = rename(uri, line, character, newName);
         close(uri);

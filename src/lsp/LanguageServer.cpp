@@ -14,9 +14,11 @@
 #include "module/ModuleLoader.h"
 #include "parser/Parser.h"
 #include <algorithm>
+#include <filesystem>
 #include <stdexcept>
 #include <optional>
 #include <sstream>
+#include <system_error>
 #include <cctype>
 #include <filesystem>
 
@@ -1030,10 +1032,17 @@ nlohmann::json LanguageServer::handleTextDocumentRename(const nlohmann::json& pa
         throw std::runtime_error("Document not found: " + uri);
     }
 
-    // 진단과 같은 방법으로 문서 위치 기준으로 모듈을 찾는다 (설치된 stdlib 와 KINGSEJONG_PATH 도 본다)
-    const auto resolve = [](const std::string& modulePath, const std::string& fromFile) {
+    // 파일을 열지 않고 후보 경로가 있는지만 확인해 첫 후보를 고른다 (FIFO 등에서 멈추지 않도록)
+    const auto resolve = [](const std::string& modulePath, const std::string& fromFile) -> std::string {
         module::ModuleLoader loader(".");
-        return loader.resolvePath(modulePath, fromFile);
+        for (const auto& candidate : loader.candidatePaths(modulePath, fromFile)) {
+            std::error_code error;
+            const auto st = std::filesystem::status(candidate, error);
+            if (!error && std::filesystem::exists(st)) {
+                return candidate;
+            }
+        }
+        return std::string();
     };
     const RenamePlan plan =
         planRename(doc->content, uri, position["line"], position["character"], newName, resolve);

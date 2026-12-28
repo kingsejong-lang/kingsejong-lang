@@ -5,23 +5,21 @@
 
 #include "lsp/RenamePlanner.h"
 #include "lsp/LspUtils.h"
-#include "common/UTF8Utils.h"
-#include "lexer/JosaRecognizer.h"
+#include "lsp/RenameStructure.h"
 #include "lexer/Lexer.h"
 #include "parser/Parser.h"
 #include "semantic/SemanticAnalyzer.h"
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <filesystem>
 #include <fstream>
-#include <initializer_list>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
 #include <system_error>
+#include <unordered_map>
 #include <utility>
 
 namespace kingsejong {
@@ -32,492 +30,8 @@ namespace {
 using lexer::Token;
 using lexer::TokenType;
 
-/// 없는 토큰의 번호
-constexpr size_t NONE = static_cast<size_t>(-1);
-
-// ============================================================================
-// 토큰 읽기
-// ============================================================================
-
-/// "각각에 대해 이름으로 {" 의 한 토큰 "이름으로" 를 이름과 조사로 나눈다. 파서(parseForEachRest)와 같은 방법이다
-std::optional<std::pair<Token, Token>> splitLoopVariable(const Token& word)
-{
-    for (const std::string particle : {"으로", "로"})
-    {
-        if (word.literal.size() <= particle.size() ||
-            word.literal.compare(word.literal.size() - particle.size(), particle.size(), particle) != 0)
-        {
-            continue;
-        }
-        const std::string base = word.literal.substr(0, word.literal.size() - particle.size());
-        const std::string expected =
-            lexer::JosaRecognizer::selectOrBoth(base, lexer::JosaRecognizer::JosaType::RO_EURO);
-        if (expected == particle || expected == "(으)로")
-        {
-            Token name = word;
-            name.literal = base;
-            name.type = lexer::lookupKeyword(base);  // "정수로" 의 변수는 본문에서도 예약어로 읽힌다
-            Token josa = word;
-            josa.literal = particle;
-            josa.type = lexer::lookupKeyword(particle);
-            josa.location.column += static_cast<int>(base.size());
-            return std::make_pair(name, josa);
-        }
-    }
-    return std::nullopt;
-}
-
-/// 이 파일의 검사는 모두 이 함수가 읽은 토큰을 본다 (끝 토큰은 빼고 돌려준다)
-std::vector<Token> readTokens(const std::string& text)
-{
-    std::vector<Token> tokens;
-    lexer::Lexer lexer(text);
-    for (Token token = lexer.nextToken(); token.type != TokenType::EOF_TOKEN; token = lexer.nextToken())
-    {
-        const size_t count = tokens.size();
-        if (token.type == TokenType::IDENTIFIER && count >= 2 && tokens[count - 1].type == TokenType::E_DAEHAE &&
-            tokens[count - 2].type == TokenType::GAKGAK)
-        {
-            if (const auto parts = splitLoopVariable(token))
-            {
-                tokens.push_back(parts->first);
-                tokens.push_back(parts->second);
-                continue;
-            }
-        }
-        tokens.push_back(token);
-    }
-    return tokens;
-}
-
-bool isName(const Token& token, const std::string& name)
-{
-    return token.type == TokenType::IDENTIFIER && token.literal == name;
-}
-
-/// 이름이거나 낱말로 된 예약어인가
-bool isWord(const Token& token)
-{
-    if (token.type == TokenType::STRING || token.type == TokenType::ILLEGAL || token.literal.empty())
-    {
-        return false;
-    }
-    const auto first = static_cast<unsigned char>(token.literal[0]);
-    return token.type == TokenType::IDENTIFIER || std::isalpha(first) ||
-           (first & common::UTF8_3BYTE_MASK) == common::UTF8_3BYTE_PATTERN;
-}
-
-bool isOneOf(TokenType type, std::initializer_list<TokenType> types)
-{
-    return std::find(types.begin(), types.end(), type) != types.end();
-}
-
-/// 변수나 필드를 선언하는 타입인가. "문자" 는 선언에 쓰지 못하고 이름으로 읽힌다
-bool isTypeWord(TokenType type)
-{
-    return isOneOf(type, {TokenType::JEONGSU, TokenType::SILSU, TokenType::MUNJAYEOL, TokenType::NONLI,
-                          TokenType::BAEYEOL});
-}
-
-bool isRo(TokenType type)
-{
-    return type == TokenType::JOSA_RO || type == TokenType::JOSA_EURO;
-}
-
-bool isJosa(TokenType type)
-{
-    return isOneOf(type, {TokenType::JOSA_EUL, TokenType::JOSA_REUL, TokenType::JOSA_I, TokenType::JOSA_GA,
-                          TokenType::JOSA_EUN, TokenType::JOSA_NEUN, TokenType::JOSA_UI, TokenType::JOSA_RO,
-                          TokenType::JOSA_EURO, TokenType::JOSA_ESO, TokenType::JOSA_E});
-}
-
-/// 여는 괄호의 짝이 될 괄호. 여는 괄호가 아니면 EOF_TOKEN
-TokenType closerOf(TokenType type)
-{
-    switch (type)
-    {
-        case TokenType::LPAREN: return TokenType::RPAREN;
-        case TokenType::LBRACE: return TokenType::RBRACE;
-        case TokenType::LBRACKET: return TokenType::RBRACKET;
-        default: return TokenType::EOF_TOKEN;
-    }
-}
-
-bool isCloser(TokenType type)
-{
-    return isOneOf(type, {TokenType::RPAREN, TokenType::RBRACE, TokenType::RBRACKET});
-}
-
-/// 식을 끝낼 수 있는 토큰인가. 이런 토큰 바로 뒤에서 새 문장이 시작할 수 있다
-bool endsExpression(TokenType type)
-{
-    return isOneOf(type, {TokenType::IDENTIFIER, TokenType::INTEGER, TokenType::FLOAT, TokenType::STRING,
-                          TokenType::CHAM, TokenType::GEOJIT, TokenType::RPAREN, TokenType::RBRACKET,
-                          TokenType::RBRACE});
-}
-
-/// 새 문장을 여는 토큰인가. 앞의 식을 이어 갈 수도 있는 괄호와 '-' 는 넣지 않는다
-bool opensStatement(TokenType type)
-{
-    return isTypeWord(type) ||
-           isOneOf(type, {TokenType::IDENTIFIER, TokenType::INTEGER, TokenType::FLOAT, TokenType::STRING,
-                          TokenType::CHAM, TokenType::GEOJIT, TokenType::MUNJA, TokenType::HAMSU,
-                          TokenType::BIDONGGI, TokenType::DAEGI, TokenType::JASIN, TokenType::SANGWI,
-                          TokenType::KEULLAESU, TokenType::GAJYEOOGI, TokenType::MANYAK, TokenType::BANBOKK,
-                          TokenType::DONGAN, TokenType::JUNGDAN, TokenType::GYESOK, TokenType::BANHWAN,
-                          TokenType::SIDO, TokenType::DEONJIDA});
-}
-
-// ============================================================================
-// 문서의 구조
-// ============================================================================
-
-/**
- * @brief 토큰에서 괄호의 짝, 함수, 클래스 본문을 찾아 둔다
- *
- * 모양이 딱 맞는 것만 찾는다. 찾지 못한 함수나 반복문의 이름은 바깥의 같은 이름과 함께 바뀔 뿐이다.
- * isBalanced 가 아니면 구조를 알 수 없으므로 토큰 말고는 쓰지 않는다.
- */
-class TokenTree
-{
-public:
-    /// 매개변수 목록의 '(' 부터 본문의 '}' 까지. 함수의 이름은 밖이다
-    struct Function
-    {
-        size_t open;
-        size_t body;
-        size_t end;
-
-        bool contains(size_t at) const { return open <= at && at <= end; }
-    };
-
-    explicit TokenTree(const std::string& content)
-        : tokens_(readTokens(content)), parent_(tokens_.size(), NONE), partner_(tokens_.size(), NONE)
-    {
-        std::vector<size_t> open;
-        for (size_t i = 0; i < tokens_.size(); ++i)
-        {
-            if (isCloser(type(i)))
-            {
-                if (open.empty() || type(i) != closerOf(type(open.back())))
-                {
-                    return;
-                }
-                partner_[open.back()] = i;
-                partner_[i] = open.back();
-                open.pop_back();
-            }
-            parent_[i] = open.empty() ? NONE : open.back();
-            if (closerOf(type(i)) != TokenType::EOF_TOKEN)
-            {
-                open.push_back(i);
-            }
-        }
-        if (!open.empty())
-        {
-            return;
-        }
-        // 생성자를 알아보려면 클래스 본문을 먼저 알아야 한다. 클래스의 머리는 본문보다 앞에 있다
-        for (size_t i = 0; i < tokens_.size(); ++i)
-        {
-            const size_t body = classBody(i);
-            if (body != NONE)
-            {
-                classBodies_.insert(body);
-            }
-            const size_t parameters = parametersOfFunction(i);
-            if (parameters == NONE)
-            {
-                continue;
-            }
-            const size_t functionBody = partner(parameters) + 1;
-            if (type(functionBody) != TokenType::LBRACE)
-            {
-                return;
-            }
-            functions_.push_back({parameters, functionBody, partner(functionBody)});
-        }
-        balanced_ = true;
-    }
-
-    /// 괄호의 짝이 모두 맞고 함수마다 본문의 '{' 가 있는가. 파서는 닫히지 않은 블록을 문서의 끝에서 끝난 것으로 보고,
-    /// 함수의 머리 뒤에 오는 토큰이 '{' 인지 확인하지 않는다. 그런 문서는 오류가 없어도 괄호의 짝을 믿을 수 없다
-    bool isBalanced() const { return balanced_; }
-
-    const std::vector<Token>& tokens() const { return tokens_; }
-    const std::vector<Function>& functions() const { return functions_; }
-
-    /// i 번째 토큰의 종류. 없는 토큰이면 EOF_TOKEN
-    TokenType type(size_t i) const { return i < tokens_.size() ? tokens_[i].type : TokenType::EOF_TOKEN; }
-
-    /// '.' 뒤, 클래스가 선언하는 필드와 메서드의 이름, "사람의 이름" 의 이름인가
-    bool isMember(size_t i) const
-    {
-        const TokenType before = type(i - 1);
-        return before == TokenType::DOT || (before == TokenType::JOSA_UI && !isPossessiveCall(i)) ||
-               (inClassBody(i) && (before == TokenType::HAMSU || isTypeWord(before)));
-    }
-
-    /// 변수인지 아닌지 정할 수 없는 자리인가: "d의 크기로 변환한다", "d의 (크기)", 필드의 초깃값
-    bool isUncertain(size_t i) const
-    {
-        return (type(i - 1) == TokenType::JOSA_UI && isRo(type(i + 1))) || opensPossessedGroup(i) ||
-               (inFieldInitializer(i) && !isMember(i));
-    }
-
-    /// 이 함수의 매개변수인가
-    bool isParameter(const Function& function, size_t i) const
-    {
-        return parent_[i] == function.open && isOneOf(type(i + 1), {TokenType::COMMA, TokenType::RPAREN});
-    }
-
-    /// i 가 반복 변수나 오류 변수이면 그 본문을 여는 '{', 아니면 NONE
-    size_t bodyOfVariable(size_t i) const
-    {
-        const bool knownPlace =
-            isForEachVariable(i) || isErrorVariable(i) || (startsStatement(i) && hasHeaderOnOneLine(i));
-        return knownPlace ? bodyAfterVariable(i) : NONE;
-    }
-
-    /// 함수에서 처음 나오는 자리가 언제나 실행되는 타입 선언인가: i 는 이 이름이 처음 나오는 토큰
-    bool declaresForWholeFunction(const Function& function, size_t i) const
-    {
-        return parent_[i] == function.body && isTypeWord(type(i - 1)) && startsStatement(i - 1) &&
-               !initializerUses(i, tokens_[i].literal);
-    }
-
-    /// 이 문서가 이 이름을 정의하는 자리인가
-    bool isDefinition(size_t i) const
-    {
-        const TokenType before = type(i - 1);
-        // 머리가 두 줄이거나 "복사본 = 배열" 다음 줄에 있어 범위를 정하지 않은 반복문도 반복 변수를 정의한다
-        const bool loop = (isForEachVariable(i) || isErrorVariable(i) || startsStatement(i) || isTypeWord(before)) &&
-                          bodyAfterVariable(i) != NONE;
-        return type(i + 1) == TokenType::ASSIGN || before == TokenType::HAMSU || before == TokenType::KEULLAESU ||
-               (isTypeWord(before) && startsStatement(i - 1)) || loop || isPatternVariable(i) ||
-               std::any_of(functions_.begin(), functions_.end(),
-                           [&](const Function& function) { return isParameter(function, i); });
-    }
-
-    /// i 가 모듈을 가져오는 문장의 '가져오기' 이면 경로의 번호, 아니면 NONE. "저장소.가져오기("키")" 는 메서드다
-    size_t importedPath(size_t i) const
-    {
-        const size_t path = type(i + 1) == TokenType::LPAREN ? i + 2 : i + 1;
-        const bool imports = type(i) == TokenType::GAJYEOOGI && type(i - 1) != TokenType::DOT;
-        return imports && type(path) == TokenType::STRING ? path : NONE;
-    }
-
-    /// begin 부터 end 까지에 가져오기가 있는가. 가져오기는 그 자리의 환경에 있는 같은 이름을 덮어쓴다
-    bool importsBetween(size_t begin, size_t end) const
-    {
-        for (size_t i = begin; i < end; ++i)
-        {
-            if (importedPath(i) != NONE)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// 괄호의 짝. 괄호가 아니면 NONE
-    size_t partner(size_t i) const { return i < partner_.size() ? partner_[i] : NONE; }
-
-private:
-    /// "사람의 크기()" 는 함수 크기를 부르고, "사람의 크기로 변환한다" 는 그럴 수도 있다
-    bool isPossessiveCall(size_t i) const { return isCalled(i) || isRo(type(i + 1)); }
-
-    /// 바로 뒤의 '(' 가 이 이름을 부르는가. 파서(parseExpression)는 다음 줄의 '(' 를 새 문장으로 읽는다
-    bool isCalled(size_t i) const
-    {
-        return type(i + 1) == TokenType::LPAREN && tokens_[i].location.line >= tokens_[i + 1].location.line;
-    }
-
-    /// '의' 뒤에 이어진 여는 괄호 바로 다음인가. "사람의 (크기)" 는 키이고 "사람의 (크기 + 1)" 은 아니지만 나누지 않는다
-    bool opensPossessedGroup(size_t i) const
-    {
-        size_t first = i;
-        while (type(first - 1) == TokenType::LPAREN)
-        {
-            --first;
-        }
-        return first != i && type(first - 1) == TokenType::JOSA_UI;
-    }
-
-    bool inClassBody(size_t i) const { return classBodies_.count(parent_[i]) > 0; }
-
-    /// 클래스 본문 안이지만 메서드의 안은 아닌가
-    bool inFieldInitializer(size_t i) const
-    {
-        for (size_t at = parent_[i]; at != NONE; at = parent_[at])
-        {
-            if (classBodies_.count(at) > 0)
-            {
-                return true;
-            }
-            if (std::any_of(functions_.begin(), functions_.end(),
-                            [at](const Function& function) { return at == function.open || at == function.body; }))
-            {
-                return false;
-            }
-        }
-        return false;
-    }
-
-    /// "클래스 이름 {" 이나 "클래스 이름 상속 부모 {" 의 '{'
-    size_t classBody(size_t i) const
-    {
-        if (type(i) != TokenType::KEULLAESU || type(i + 1) != TokenType::IDENTIFIER)
-        {
-            return NONE;
-        }
-        const size_t body = type(i + 2) == TokenType::SANGSOK ? i + 4 : i + 2;
-        return type(body) == TokenType::LBRACE ? body : NONE;
-    }
-
-    /// i 가 "함수 이름(…)", "함수(…)", 클래스 본문의 "생성자(…)" 의 첫 토큰이면 매개변수 목록의 '(', 아니면 NONE
-    size_t parametersOfFunction(size_t i) const
-    {
-        const bool constructor = type(i) == TokenType::SAENGSEONGJA && inClassBody(i);
-        // 점이나 '함수' 뒤에 오면 예약어를 이름으로 쓴 것이다 ("물건.생성자()", "함수 생성자() {")
-        if ((type(i) != TokenType::HAMSU && !constructor) ||
-            isOneOf(type(i - 1), {TokenType::DOT, TokenType::HAMSU}))
-        {
-            return NONE;
-        }
-        const size_t open = constructor || type(i + 1) == TokenType::LPAREN ? i + 1 : i + 2;
-        return type(open) == TokenType::LPAREN ? open : NONE;
-    }
-
-    /// 앞 토큰으로 보아 문장의 첫머리인가
-    bool startsStatement(size_t i) const
-    {
-        return i == 0 || endsExpression(type(i - 1)) ||
-               isOneOf(type(i - 1), {TokenType::LBRACE, TokenType::SEMICOLON});
-    }
-
-    /// 앞의 식이 끝나고 i 에서 새 문장이 시작하는가
-    bool isBoundary(size_t i) const { return endsExpression(type(i - 1)) && opensStatement(type(i)); }
-
-    /// "각각에 대해 이름으로" 의 이름
-    bool isForEachVariable(size_t i) const
-    {
-        return i >= 2 && type(i - 1) == TokenType::E_DAEHAE && type(i - 2) == TokenType::GAKGAK && isRo(type(i + 1));
-    }
-
-    /// "} 오류 (e) {" 의 e. '}' 를 보지 않으면 "만약 자신.오류(e) {" 와 헷갈린다
-    bool isErrorVariable(size_t i) const
-    {
-        return i >= 3 && type(i - 1) == TokenType::LPAREN && type(i - 2) == TokenType::ORYU &&
-               type(i - 3) == TokenType::RBRACE && type(i + 1) == TokenType::RPAREN;
-    }
-
-    /// i 뒤가 반복문의 머리나 오류 절의 모양이면 본문을 여는 '{'. 아니면 NONE
-    size_t bodyAfterVariable(size_t i) const
-    {
-        const size_t header = isForEachVariable(i) ? i + 2 : rangeHeaderEnd(i);
-        const size_t body = isErrorVariable(i) ? i + 2 : afterLoopWord(header);
-        return type(body) == TokenType::LBRACE ? body : NONE;
-    }
-
-    /// "i가 1부터 5까지" 가 한 줄에 있는가. "i가 g" 다음 줄이 "- 1부터 5까지" 이면 파서는 g 를 부르는 문장으로 읽는다
-    bool hasHeaderOnOneLine(size_t i) const
-    {
-        const size_t after = rangeHeaderEnd(i);
-        return after != NONE && tokens_[i].location.line == tokens_[after - 1].location.line;
-    }
-
-    /// i 뒤가 "가 1부터 5까지" 이면 그다음 토큰. 아니면 NONE
-    size_t rangeHeaderEnd(size_t i) const
-    {
-        if (!isOneOf(type(i + 1), {TokenType::JOSA_I, TokenType::JOSA_GA}))
-        {
-            return NONE;
-        }
-        // 시작 값에 조사가 있으면 파서가 반복문으로 묶지 않을 수 있다
-        const size_t from = findInHeader(i + 2, {TokenType::BUTEO}, false);
-        const size_t to =
-            findInHeader(from, {TokenType::KKAJI, TokenType::MIMAN, TokenType::IHA, TokenType::ISANG}, true);
-        return to == NONE ? NONE : to + 1;
-    }
-
-    /// 반복문의 머리에서 wanted 를 찾는다. 다른 문장으로 넘어가면 NONE
-    size_t findInHeader(size_t from, std::initializer_list<TokenType> wanted, bool allowJosa) const
-    {
-        for (size_t i = from; i < tokens_.size(); ++i)
-        {
-            if (isOneOf(type(i), wanted))
-            {
-                return i;
-            }
-            if (isCloser(type(i)) || type(i) == TokenType::SEMICOLON || isBoundary(i) ||
-                (isJosa(type(i)) && !allowJosa))
-            {
-                return NONE;
-            }
-            if (partner(i) != NONE)
-            {
-                i = partner(i);
-            }
-        }
-        return NONE;
-    }
-
-    /// 머리 끝의 "반복한다" 나 "반복 하라" 를 건너뛴 다음 토큰
-    size_t afterLoopWord(size_t i) const
-    {
-        if (type(i) == TokenType::BANBOKK && type(i + 1) == TokenType::HARA)
-        {
-            return i + 2;
-        }
-        return isOneOf(type(i), {TokenType::BANBOKHANDA, TokenType::BANBOKK}) ? i + 1 : i;
-    }
-
-    /// 선언한 토큰 i 의 초깃값에 name 이 나오는가. 초깃값은 다음 줄로 이어질 수 있다
-    bool initializerUses(size_t i, const std::string& name) const
-    {
-        if (type(i + 1) != TokenType::ASSIGN)
-        {
-            return false;
-        }
-        for (size_t at = i + 2; at < tokens_.size(); ++at)
-        {
-            const bool sameLevel = parent_[at] == parent_[i];
-            if (at == partner(parent_[i]) || (sameLevel && (type(at) == TokenType::SEMICOLON || isBoundary(at))))
-            {
-                return false;
-            }
-            if (isName(tokens_[at], name))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// 패턴 갈래가 값을 묶는 이름인가: "n -> …", "n when … -> …", "[앞, 뒤] -> …"
-    bool isPatternVariable(size_t i) const
-    {
-        size_t first = i;
-        size_t last = i;
-        while (type(parent_[first]) == TokenType::LBRACKET)
-        {
-            first = parent_[first];
-            last = partner(first);
-        }
-        const size_t brace = parent_[first];
-        return type(brace) == TokenType::LBRACE && type(brace - 1) == TokenType::E_DAEHAE &&
-               (first == brace + 1 || endsExpression(type(first - 1))) &&
-               isOneOf(type(last + 1), {TokenType::WHEN, TokenType::ARROW});
-    }
-
-    bool balanced_ = false;
-    std::vector<Token> tokens_;
-    std::vector<size_t> parent_;   // 감싼 가장 안쪽 여는 괄호
-    std::vector<size_t> partner_;  // 괄호의 짝
-    std::set<size_t> classBodies_;
-    std::vector<Function> functions_;  // 문서의 순서대로다. 안쪽 함수는 감싼 함수보다 뒤에 온다
-};
+/// 가져온 모듈 파일의 최대 읽기 크기 (16 MiB)
+constexpr std::uintmax_t kMaxModuleBytes = 16u * 1024u * 1024u;
 
 // ============================================================================
 // 묶음
@@ -526,41 +40,12 @@ private:
 /// 어떤 이름이 언제나 그 안에서 정해지는 범위: 함수 전체, 또는 변수 자리와 본문
 struct Owner
 {
-    size_t variable;  // 반복 변수나 오류 변수. 함수이면 NONE
+    size_t variable;  // 반복 변수나 오류 변수. 함수이면 NO_TOKEN
     size_t begin;
     size_t end;
 
     bool contains(size_t at) const { return at == variable || (begin <= at && at <= end); }
 };
-
-/// name 의 범위를 모두 찾는다. uses 는 이 이름의 토큰에서 멤버를 뺀 것이다
-std::vector<Owner> findOwners(const TokenTree& tree, const std::vector<size_t>& uses, const std::string& name)
-{
-    std::vector<Owner> owners;
-    for (const auto& function : tree.functions())
-    {
-        const bool parameter = std::any_of(uses.begin(), uses.end(),
-                                           [&](size_t use) { return tree.isParameter(function, use); });
-        size_t first = function.body;
-        while (first < function.end && !isName(tree.tokens()[first], name))
-        {
-            ++first;
-        }
-        if (parameter || (first < function.end && tree.declaresForWholeFunction(function, first)))
-        {
-            owners.push_back({NONE, function.open, function.end});
-        }
-    }
-    for (const size_t use : uses)
-    {
-        const size_t body = tree.bodyOfVariable(use);
-        if (body != NONE)
-        {
-            owners.push_back({use, body, tree.partner(body)});
-        }
-    }
-    return owners;
-}
 
 /// 커서의 이름과 같은 변수일 수 있는 토큰
 struct NameGroup
@@ -575,25 +60,74 @@ NameGroup findGroup(const TokenTree& tree, size_t cursor)
     std::vector<size_t> uses;
     for (size_t i = 0; i < tree.tokens().size(); ++i)
     {
-        if (isName(tree.tokens()[i], name) && !tree.isMember(i))
+        if (isRenameIdentifier(tree.tokens()[i], name) && !tree.isMember(i))
         {
             uses.push_back(i);
         }
     }
 
-    const std::vector<Owner> owners = findOwners(tree, uses, name);
-    // 감싼 범위 가운데 가장 늦게 시작한 것이 가장 안쪽이다
-    const auto ownerOf = [&owners](size_t use) {
-        const Owner* innermost = nullptr;
-        for (const auto& owner : owners)
+    std::vector<Owner> owners;
+    std::unordered_map<size_t, size_t> scopeToOwner;
+    std::unordered_map<size_t, size_t> varToOwner;
+
+    // 매개변수이거나 본문 첫 출현이 타입 선언인 함수 범위를 수집한다
+    std::unordered_set<size_t> paramFuncOpens;
+    for (const size_t use : uses)
+    {
+        if (tree.isAnyParameter(use))
         {
-            if (owner.contains(use) && (!innermost || innermost->begin < owner.begin))
+            paramFuncOpens.insert(tree.parent(use));
+        }
+    }
+    for (const auto& function : tree.functions())
+    {
+        const bool parameter = paramFuncOpens.count(function.open) > 0;
+        bool wholeFuncDecl = false;
+        if (!parameter)
+        {
+            size_t first = function.body;
+            while (first < function.end && !isRenameIdentifier(tree.tokens()[first], name))
             {
-                innermost = &owner;
+                ++first;
+            }
+            wholeFuncDecl = first < function.end && tree.declaresForWholeFunction(function, first);
+        }
+        if (parameter || wholeFuncDecl)
+        {
+            const size_t ownerIdx = owners.size();
+            owners.push_back({NO_TOKEN, function.open, function.end});
+            scopeToOwner[function.open] = ownerIdx;
+            scopeToOwner[function.body] = ownerIdx;
+        }
+    }
+    for (const size_t use : uses)
+    {
+        const size_t body = tree.bodyOfVariable(use);
+        if (body != NO_TOKEN)
+        {
+            const size_t ownerIdx = owners.size();
+            owners.push_back({use, body, tree.partner(body)});
+            varToOwner[use] = ownerIdx;
+            scopeToOwner[body] = ownerIdx;
+        }
+    }
+
+    // 가장 안쪽의 주인 범위를 parent 사슬을 따라 O(D) 로 찾는다
+    const auto ownerOf = [&](size_t use) -> const Owner* {
+        if (const auto it = varToOwner.find(use); it != varToOwner.end())
+        {
+            return &owners[it->second];
+        }
+        for (size_t at = tree.parent(use); at != NO_TOKEN; at = tree.parent(at))
+        {
+            if (const auto it = scopeToOwner.find(at); it != scopeToOwner.end())
+            {
+                return &owners[it->second];
             }
         }
-        return innermost;
+        return nullptr;
     };
+
     const auto keep = [&uses](const auto& condition) {
         uses.erase(std::remove_if(uses.begin(), uses.end(), [&](size_t use) { return !condition(use); }), uses.end());
     };
@@ -605,22 +139,42 @@ NameGroup findGroup(const TokenTree& tree, size_t cursor)
     }
 
     // 함수 밖에 이 이름이 없으면 함수마다 다른 변수다. 커서가 든 함수만 남기고 그 안쪽 함수에서 되풀이한다
-    size_t depth = 0;
-    const auto functionAround = [&](size_t use) -> const TokenTree::Function* {
-        size_t skip = depth;
-        for (const auto& function : tree.functions())
+    std::unordered_map<size_t, const TokenTree::Function*> scopeToFunction;
+    scopeToFunction.reserve(tree.functions().size() * 2);
+    for (const auto& function : tree.functions())
+    {
+        scopeToFunction[function.open] = &function;
+        scopeToFunction[function.body] = &function;
+    }
+    const auto functionChain = [&](size_t use) {
+        std::vector<const TokenTree::Function*> chain;
+        for (size_t at = tree.parent(use); at != NO_TOKEN; at = tree.parent(at))
         {
-            if (function.contains(use) && skip-- == 0)
+            if (const auto it = scopeToFunction.find(at); it != scopeToFunction.end())
             {
-                return &function;
+                chain.push_back(it->second);
             }
         }
-        return nullptr;
+        std::reverse(chain.begin(), chain.end());  // 가장 바깥 함수부터 안쪽 순
+        return chain;
     };
-    while (std::all_of(uses.begin(), uses.end(), [&](size_t use) { return functionAround(use) != nullptr; }))
+
+    const auto cursorChain = functionChain(cursor);
+    size_t depth = 0;
+    while (depth < cursorChain.size())
     {
-        const auto* const around = functionAround(cursor);
-        keep([&](size_t use) { return functionAround(use) == around; });
+        const auto allInFunctionAtDepth = std::all_of(uses.begin(), uses.end(), [&](size_t use) {
+            return functionChain(use).size() > depth;
+        });
+        if (!allInFunctionAtDepth)
+        {
+            break;
+        }
+        const TokenTree::Function* const target = cursorChain[depth];
+        keep([&](size_t use) {
+            const auto chain = functionChain(use);
+            return chain.size() > depth && chain[depth] == target;
+        });
         ++depth;
     }
     return {uses, std::nullopt};
@@ -642,8 +196,8 @@ bool interpolates(const Token& token, const std::string& name)
     {
         start += 2;
         const size_t end = text.find('}', start);
-        const auto inner = readTokens(text.substr(start, end == std::string::npos ? end : end - start));
-        if (std::any_of(inner.begin(), inner.end(), [&](const Token& t) { return isName(t, name); }))
+        const auto inner = readRenameTokens(text.substr(start, end == std::string::npos ? end : end - start));
+        if (std::any_of(inner.begin(), inner.end(), [&](const Token& t) { return isRenameIdentifier(t, name); }))
         {
             return true;
         }
@@ -704,10 +258,51 @@ bool isComparedByRuntime(const std::string& name)
     return compared.count(name) > 0;
 }
 
+/// 일반 파일과 크기 상한(16 MiB)을 열기 전에 검사하고 본문을 읽는다
+std::optional<std::string> readSafeModuleFile(const std::string& moduleFile)
+{
+    if (moduleFile.empty())
+    {
+        return std::nullopt;
+    }
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(moduleFile, error) || error)
+    {
+        return std::nullopt;
+    }
+    const auto fileSize = std::filesystem::file_size(moduleFile, error);
+    if (error || fileSize > kMaxModuleBytes)
+    {
+        return std::nullopt;
+    }
+    std::ifstream input(moduleFile, std::ios::binary);
+    if (!input.is_open())
+    {
+        return std::nullopt;
+    }
+    std::string text;
+    text.resize(static_cast<size_t>(fileSize));
+    if (fileSize > 0)
+    {
+        input.read(text.data(), static_cast<std::streamsize>(fileSize));
+        if (!input || static_cast<std::uintmax_t>(input.gcount()) != fileSize)
+        {
+            return std::nullopt;
+        }
+    }
+    char extra = '\0';
+    if (input.read(&extra, 1))
+    {
+        return std::nullopt;
+    }
+    return text;
+}
+
 /**
  * @brief 문서가 가져온 모듈과 그 모듈이 가져온 모듈의 이름을 모은다
  *
- * 가져오기는 모듈의 최상위 환경을 통째로 복사하므로 함수 밖에 나오는 이름만 모은다.
+ * 가져오기는 모듈의 최상위 환경을 통째로 복사하므로 함수 밖에 나오는 이름만 모으고,
+ * 모듈 안에서는 함수 본문 밖의 가져오기만 따라간다.
  */
 class ImportedNames
 {
@@ -715,32 +310,42 @@ public:
     explicit ImportedNames(const ModuleResolver& resolve) : resolve_(resolve) {}
 
     /// file 의 토큰인 tree 가 가져오는 모듈을 읽는다. 읽지 못한 모듈이 있으면 그 경로를 돌려준다
-    std::optional<std::string> add(const TokenTree& tree, const std::string& file)
+    std::optional<std::string> add(const TokenTree& tree, const std::string& file, bool includeFunctionImports)
     {
         for (size_t i = 0; i < tree.tokens().size(); ++i)
         {
             const size_t path = tree.importedPath(i);
-            if (path == NONE)
+            if (path == NO_TOKEN)
+            {
+                continue;
+            }
+            if (!includeFunctionImports && tree.inFunction(i))
             {
                 continue;
             }
             const std::string& modulePath = tree.tokens()[path].literal;
             const std::string moduleFile = resolve_ ? resolve_(modulePath, file) : std::string();
+            if (moduleFile.empty())
+            {
+                return modulePath;
+            }
             if (!visited_.insert(moduleFile).second)
             {
                 continue;
             }
-            std::error_code error;
-            std::ifstream input(moduleFile, std::ios::binary);
-            const std::string text{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
-            const TokenTree module(text);
-            if (!std::filesystem::is_regular_file(moduleFile, error) || !input.good() || !parse(text) ||
-                !module.isBalanced())
+            const auto text = readSafeModuleFile(moduleFile);
+            if (!text)
+            {
+                return modulePath;
+            }
+            const auto moduleProgram = parse(*text);
+            const TokenTree module(*text);
+            if (!moduleProgram || !module.isBalanced() || !verifyStructureAgainstAst(module, *moduleProgram).empty())
             {
                 return modulePath;
             }
             addNames(module);
-            if (const auto unreadable = add(module, moduleFile))
+            if (const auto unreadable = add(module, moduleFile, false))
             {
                 return unreadable;
             }
@@ -755,9 +360,7 @@ private:
     {
         for (size_t i = 0; i < module.tokens().size(); ++i)
         {
-            const bool local = std::any_of(module.functions().begin(), module.functions().end(),
-                                           [i](const auto& function) { return function.contains(i); });
-            if (module.type(i) == TokenType::IDENTIFIER && !local)
+            if (module.type(i) == TokenType::IDENTIFIER && !module.inFunction(i))
             {
                 names_.insert(module.tokens()[i].literal);
             }
@@ -797,11 +400,12 @@ bool isInPlace(const Token& token, const std::vector<std::string>& lines)
 /// 두 낱말의 사이이면 뒤의 낱말이지만, 이름과 조사의 사이("수량|을")이면 이름이다
 size_t wordAt(const std::vector<Token>& tokens, const std::vector<std::string>& lines, size_t line, size_t offset)
 {
-    size_t before = NONE;
+    size_t before = NO_TOKEN;
     for (size_t i = 0; i < tokens.size(); ++i)
     {
         const Token& token = tokens[i];
-        if (!isWord(token) || static_cast<size_t>(token.location.line) != line + 1 || !isInPlace(token, lines))
+        if (!isRenameWordToken(token) || static_cast<size_t>(token.location.line) != line + 1 ||
+            !isInPlace(token, lines))
         {
             continue;
         }
@@ -809,7 +413,7 @@ size_t wordAt(const std::vector<Token>& tokens, const std::vector<std::string>& 
         const size_t end = begin + token.literal.size();
         if (begin <= offset && offset < end)
         {
-            const bool afterName = before != NONE && tokens[before].type == TokenType::IDENTIFIER;
+            const bool afterName = before != NO_TOKEN && tokens[before].type == TokenType::IDENTIFIER;
             return afterName && token.type != TokenType::IDENTIFIER ? before : i;
         }
         if (offset == end)
@@ -886,6 +490,10 @@ RenamePlan planRename(const std::string& content, const std::string& uri, int li
     {
         return refuse("줄 끝이 CR 하나입니다");
     }
+    if (!verifyStructureAgainstAst(tree, *program).empty())
+    {
+        return refuse("문서의 구조를 확인할 수 없습니다");
+    }
 
     const std::vector<std::string> lines = splitLines(content);
     if (line < 0 || static_cast<size_t>(line) >= lines.size())
@@ -896,7 +504,7 @@ RenamePlan planRename(const std::string& content, const std::string& uri, int li
     const size_t offset = characterToByteOffset(cursorLine, character);
     const std::vector<Token>& tokens = tree.tokens();
     const size_t cursor = wordAt(tokens, lines, static_cast<size_t>(line), offset);
-    if (cursor == NONE)
+    if (cursor == NO_TOKEN)
     {
         // 토큰의 위치가 밀려 커서의 낱말을 찾지 못한 것이면 고칠 자리도 알 수 없다
         const bool misplaced = std::any_of(tokens.begin(), tokens.end(), [&](const Token& token) {
@@ -916,8 +524,8 @@ RenamePlan planRename(const std::string& content, const std::string& uri, int li
         return {};  // 내장 함수를 부르는 자리다
     }
 
-    const auto newTokens = readTokens(newName);
-    if (newTokens.size() != 1 || !isName(newTokens[0], newName))
+    const auto newTokens = readRenameTokens(newName);
+    if (newTokens.size() != 1 || !isRenameIdentifier(newTokens[0], newName))
     {
         return refuse("이름으로 쓸 수 없습니다" + inQuotes(newName));
     }
@@ -940,18 +548,18 @@ RenamePlan planRename(const std::string& content, const std::string& uri, int li
         {
             return refuse("문자열 안의 ${...} 에서 쓰이고 있습니다" + inQuotes(name, token.location.line));
         }
-        if (isName(token, newName) || interpolates(token, newName))
+        if (isRenameIdentifier(token, newName) || interpolates(token, newName))
         {
             return refuse("이미 문서에서 쓰이는 이름입니다" + inQuotes(newName, token.location.line));
         }
-        if (isName(token, name) && tree.isUncertain(i))
+        if (isRenameIdentifier(token, name) && tree.isUncertain(i))
         {
             return refuse("어느 정의의 것인지 알 수 없는 곳이 있습니다" + inQuotes(name, token.location.line));
         }
     }
 
     ImportedNames imported(resolve);
-    if (const auto unreadable = imported.add(tree, uriToFilePath(uri)))
+    if (const auto unreadable = imported.add(tree, uriToFilePath(uri), true))
     {
         return refuse("가져온 모듈을 읽을 수 없습니다" + inQuotes(*unreadable));
     }
@@ -982,8 +590,8 @@ RenamePlan planRename(const std::string& content, const std::string& uri, int li
     const std::string changed = applyEdits(lines, plan.edits, name, newName);
     // 고친 자리가 틀렸으면 아무 글이나 될 수 있고, 파서는 어떤 글에서는 끝나지 않는다.
     // 토큰이 그대로일 때만 파싱한다. 그러면 파서는 원래 글을 읽을 때와 같은 길로 간다. 파서가 이름의 글자를 보는 곳은
-    // 반복 변수의 조사(readTokens 가 같은 방법으로 떼어 견준다)와 "변환한다"·"바꾼다"(위에서 거부했다)뿐이다
-    if (!sameExceptRenamed(tokens, readTokens(changed), group.uses, newName))
+    // 반복 변수의 조사(readRenameTokens 가 같은 방법으로 떼어 견준다)와 "변환한다"·"바꾼다"(위에서 거부했다)뿐이다
+    if (!sameExceptRenamed(tokens, readRenameTokens(changed), group.uses, newName))
     {
         return refuse(changedMeaning);
     }

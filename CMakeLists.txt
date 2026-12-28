@@ -269,6 +269,18 @@ if(Python3_Interpreter_FOUND)
                 --interpreter $<TARGET_FILE:kingsejong> --gate ALL
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
+    # CLI·LSP·디버거·REPL 실행 파일의 프로세스 경계 종단 테스트.
+    foreach(_suite cli lsp debugger repl)
+        add_test(
+            NAME tooling-${_suite}
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/tooling/test_${_suite}.py
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        )
+        set_tests_properties(tooling-${_suite} PROPERTIES
+            ENVIRONMENT "KINGSEJONG=$<TARGET_FILE:kingsejong>;PYTHONIOENCODING=utf-8;PYTHONDONTWRITEBYTECODE=1"
+            TIMEOUT 120
+        )
+    endforeach()
 endif()
 
 # 스크립트 이름 뒤의 인자와 -- 뒤의 인자가 명령줄_인자() 로 넘어가는지 실제 바이너리로 본다

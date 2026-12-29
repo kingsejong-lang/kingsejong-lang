@@ -1,0 +1,9 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: wrong-accept-fail
+--- ksj
+파일이름 = "a.txt"
+합계 = 10
+파일_삭제(합계)
+--- stdout

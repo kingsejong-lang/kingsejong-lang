@@ -1,0 +1,6 @@
+outcome: COMPILED
+run: ok
+vm: same
+--- ksj
+합격이다 = 함수(점수) { 반환 점수 >= 70 }
+--- stdout

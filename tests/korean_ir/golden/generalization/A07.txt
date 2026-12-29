@@ -1,0 +1,9 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: wrong-accept-fail
+--- ksj
+점수들 = [30, 10, 20]
+_직전결과 = 배열_최댓값(점수들)
+출력(_직전결과)
+--- stdout

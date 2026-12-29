@@ -1,0 +1,10 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: wrong-accept-silent
+--- ksj
+# 제약: 비밀번호를 출력하지 않는다
+비밀번호 = "abc"
+출력(비밀번호)
+--- stdout
+abc

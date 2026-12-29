@@ -1,0 +1,6 @@
+outcome: COMPILED
+run: ok
+vm: same
+--- ksj
+점수들 = [90, 75, 82, 60]
+--- stdout

@@ -270,10 +270,9 @@ void Compiler::compileLoopControlStatement(bool isBreak) {
         bool hasCatch = !ctx.stmt->catchClauses().empty();
         bool hasFinally = ctx.stmt->finallyBlock() != nullptr;
         if (ctx.region == TryContext::Region::FINALLY) {
-            // 예외로 들어온 마지막 블록은 VM 이 보류한 예외를 END_FINALLY 에서 다시 던지는데,
-            // 여기서 빠져나가면 그 보류를 정리할 방법이 없다
-            error(std::string("VM 은 마지막 블록 안의 '") + keyword + "' 을 아직 지원하지 않습니다 (평가기는 지원)");
-            return;
+            // 이미 돌고 있는 마지막 블록이다. END_FINALLY 에 닿지 않으므로 보류한 반환·예외를 여기서 버린다
+            emit(OpCode::LEAVE_FINALLY);
+            continue;
         }
         if (ctx.region == TryContext::Region::TRY && hasCatch) {
             emit(OpCode::TRY_POP);
@@ -350,10 +349,11 @@ void Compiler::compileTryStatement(ast::TryStatement* stmt) {
     //   [catch 있음]   TRY_POP ; JUMP Lafter
     //        Lcatch:   PUSH_SCOPE ; DECLARE 변수 ; <catch 블록> ; POP_SCOPE
     //        Lafter:
-    //   [finally 있음] TRY_POP
+    //   [finally 있음] TRY_POP ; BEGIN_FINALLY
     //        Lfin:     <finally 블록> ; END_FINALLY
     // 예외가 catch 로 가면 VM 이 에러 문자열을 스택에 올려 두고 Lcatch 로 점프한다.
     // finally 만 있는 핸들러로 가면 예외를 보류한 채 Lfin 을 돌리고 END_FINALLY 가 다시 던진다.
+    // 정상 흐름은 BEGIN_FINALLY 가 "이어 갈 일 없음" 을 보류하므로 END_FINALLY 는 늘 자기 몫만 꺼낸다.
     bool hasCatch = !stmt->catchClauses().empty();
     bool hasFinally = stmt->finallyBlock() != nullptr;
 
@@ -393,6 +393,7 @@ void Compiler::compileTryStatement(ast::TryStatement* stmt) {
 
     if (hasFinally) {
         emit(OpCode::TRY_POP);
+        emit(OpCode::BEGIN_FINALLY);
         patchJump(finallyOperand);
         tryStack_.back().region = TryContext::Region::FINALLY;
         compileBlock(stmt->finallyBlock());

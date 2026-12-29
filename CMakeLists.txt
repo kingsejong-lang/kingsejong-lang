@@ -357,6 +357,17 @@ if(Python3_Interpreter_FOUND)
                 --interpreter $<TARGET_FILE:kingsejong>
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
+    # stdlib 모듈마다 있는 시험(tests/stdlib/modules)을 평가기와 VM 으로 돌리고, 시험이 부르지 않는 함수를 찾는다
+    set(STDLIB_MODULES_SKIP_ARGS)
+    if(NOT SQLite3_FOUND)
+        set(STDLIB_MODULES_SKIP_ARGS --skip db)
+    endif()
+    add_test(
+        NAME stdlib-modules
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/stdlib/run_module_tests.py
+                --binary $<TARGET_FILE:kingsejong> ${STDLIB_MODULES_SKIP_ARGS}
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
     # 외부 의존성을 더하거나 버전을 올리면서 THIRD_PARTY_NOTICES.md 를 고치지 않으면 실패한다
     add_test(
         NAME third-party-notices

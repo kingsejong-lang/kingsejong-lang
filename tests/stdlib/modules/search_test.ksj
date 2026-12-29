@@ -1,0 +1,14 @@
+# stdlib/search 에서 다른 시험이 직접 부르지 않는 함수. 나머지는 tests/stdlib/libc_core_test.ksj 가 본다
+가져오기 "stdlib/search"
+
+assert_같음(기본_비교(1, 2), -1)
+assert_같음(기본_비교(2, 1), 1)
+assert_같음(기본_비교(2, 2), 0)
+assert_같음(기본_비교(0, 0), 0)
+assert_같음(기본_비교(-1, 0.5), -1)
+assert_같음(기본_비교("가", "나"), -1)
+assert_같음(기본_비교("나", "가"), 1)
+assert_같음(기본_비교("", "가"), -1)
+assert_같음(기본_비교("", ""), 0)
+
+출력("ok")

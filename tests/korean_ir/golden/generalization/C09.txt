@@ -1,0 +1,11 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: wrong-accept-fail
+--- ksj
+횟수 = 0
+동안 (!(횟수 >= 3)) {
+    더하기(횟수, 1)
+}
+출력(횟수)
+--- stdout

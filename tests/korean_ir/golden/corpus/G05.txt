@@ -1,0 +1,7 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+_직전결과 = 응답_받기(서버)
+파일_쓰기("output.log", _직전결과)
+--- stdout

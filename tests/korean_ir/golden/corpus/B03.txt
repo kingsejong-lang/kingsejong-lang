@@ -1,0 +1,8 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+만약 (점수 >= 70) {
+    출력("합격")
+}
+--- stdout

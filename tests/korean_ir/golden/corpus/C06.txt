@@ -1,0 +1,6 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+목록에 덧붙인다(값)
+--- stdout

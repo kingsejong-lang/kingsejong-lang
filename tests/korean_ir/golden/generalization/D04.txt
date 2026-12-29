@@ -1,0 +1,11 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: pass
+--- ksj
+점수 = -1
+만약 (점수 < 0) {
+    던지다 "제약 위반: 점수가 0 미만이면 안 된다"
+}
+출력("통과")
+--- stdout

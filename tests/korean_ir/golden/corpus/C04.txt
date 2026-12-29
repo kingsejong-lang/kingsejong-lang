@@ -1,0 +1,8 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+동안 (!(수 <= 1)) {
+    _직전결과 = 나누기(수, 2)
+}
+--- stdout

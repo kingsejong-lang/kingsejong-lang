@@ -1,0 +1,6 @@
+outcome: COMPILED
+run: ok
+vm: same
+--- ksj
+상태 = "정상"
+--- stdout

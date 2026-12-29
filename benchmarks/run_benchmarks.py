@@ -154,10 +154,12 @@ class BenchmarkRunner:
         print(f"✅ 결과 저장: {output_file}")
 
 def main():
+    default_interpreter = Path(__file__).resolve().parent.parent / 'build' / 'bin' / 'kingsejong'
+
     parser = argparse.ArgumentParser(description='KingSejong 벤치마크 실행')
     parser.add_argument('--interpreter', type=str,
-                       default='../build/kingsejong',
-                       help='인터프리터 경로 (기본: ../build/kingsejong)')
+                       default=str(default_interpreter),
+                       help='인터프리터 경로 (기본: 저장소의 build/bin/kingsejong)')
     parser.add_argument('--runs', type=int, default=5,
                        help='각 벤치마크 실행 횟수 (기본: 5)')
     parser.add_argument('--output', type=str, default='benchmark_results.txt',
@@ -176,5 +178,8 @@ def main():
     runner.print_summary()
     runner.save_results(args.output)
 
+    # 하나라도 실패했으면 호출한 쪽(CI 등)이 알 수 있게 한다
+    return 0 if all(runner.results.values()) else 1
+
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

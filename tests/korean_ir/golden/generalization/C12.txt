@@ -1,0 +1,10 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: wrong-accept-silent
+--- ksj
+학생 = {"이름": "", "점수": 10}
+만약 (길이(학생) == 0) {
+    출력("이름없음")
+}
+--- stdout

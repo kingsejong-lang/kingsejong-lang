@@ -50,9 +50,26 @@ static Value builtin_DB_열기(const std::vector<Value>& args)
     if (!security::SecurityManager::checkFileAccess(path, security::FileOperation::WRITE)) {
         throw std::runtime_error("데이터베이스 열기 권한이 거부되었습니다: " + path);
     }
+
+    // SQLite 는 file: 로 시작하는 이름을 URI 로 읽고 .. 을 스스로 지워, 검사한 것과 다른 파일을 열 수 있다.
+    // 제한이 있으면 검사한 경로를 연다. 그 경로에는 .. 도 링크도 없어 SQLite 와 운영체제가 같은 파일로 읽는다
+    std::string checkedPath = path;
+    if (security::SecurityManager::hasRestrictions() && path != ":memory:") {
+        const auto normalized = security::SecurityManager::normalizePath(path);
+        if (!normalized) {
+            throw std::runtime_error("데이터베이스 열기 권한이 거부되었습니다: " + path);
+        }
+#if defined(_WIN32)
+        // normalizePath 가 스트림을 떼므로, 그대로 넘기면 스트림 대신 본체 파일을 열게 된다
+        if (security::SecurityManager::stripWindowsStreams(path) != path) {
+            throw std::runtime_error("데이터베이스를 열 수 없습니다: " + path);
+        }
+#endif
+        checkedPath = *normalized;
+    }
     sqlite3* db = nullptr;
 
-    int rc = sqlite3_open(path.c_str(), &db);
+    int rc = sqlite3_open(checkedPath.c_str(), &db);
     if (rc != SQLITE_OK) {
         std::string error = "데이터베이스를 열 수 없습니다: " + std::string(sqlite3_errmsg(db));
         sqlite3_close(db);

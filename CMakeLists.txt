@@ -146,6 +146,10 @@ target_include_directories(kingsejong_lib PUBLIC
     ${CMAKE_SOURCE_DIR}/include
 )
 target_link_libraries(kingsejong_lib PUBLIC nlohmann_json::nlohmann_json)
+# SecurityManager 가 파일 이름을 비교할 때 macOS 의 대소문자·유니코드 정규화 함수를 쓴다
+if(APPLE)
+    target_link_libraries(kingsejong_lib PUBLIC "-framework CoreFoundation")
+endif()
 # 버전은 project() 한 곳에서만 정한다. --version, REPL 배너, LSP serverInfo 가 모두 이 값을 쓴다.
 target_compile_definitions(kingsejong_lib PUBLIC KINGSEJONG_VERSION="${PROJECT_VERSION}")
 

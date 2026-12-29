@@ -9,9 +9,6 @@
 
 #include "security/NetworkSecurityManager.h"
 #include "security/SecurityManager.h"
-#include <filesystem>
-#include <string>
-#include <system_error>
 
 namespace kingsejong {
 namespace cli {
@@ -20,24 +17,6 @@ void applyWorkflowConstraints(const std::vector<kingsejong::korean_ir::WorkflowC
 {
     using kingsejong::security::NetworkSecurityManager;
     using kingsejong::security::SecurityManager;
-
-    const auto setAllReadOnly = []() {
-        std::error_code ec;
-        const auto cwd = std::filesystem::current_path(ec);
-        if (!ec)
-        {
-            const std::string rootStr = cwd.root_path().string();
-            if (!rootStr.empty())
-            {
-                SecurityManager::setReadOnly(rootStr);
-            }
-            SecurityManager::setReadOnly(cwd.string());
-        }
-        else
-        {
-            SecurityManager::setReadOnly("/");
-        }
-    };
 
     for (const auto& c : constraints)
     {
@@ -49,7 +28,8 @@ void applyWorkflowConstraints(const std::vector<kingsejong::korean_ir::WorkflowC
             }
             else
             {
-                setAllReadOnly();
+                // 드라이브와 네트워크 경로를 가리지 않도록 전체 읽기 전용 상태로 둔다
+                SecurityManager::setAllReadOnly();
             }
         }
         else if (c.kind == "deny_file_delete")
@@ -60,7 +40,7 @@ void applyWorkflowConstraints(const std::vector<kingsejong::korean_ir::WorkflowC
             }
             else
             {
-                setAllReadOnly();
+                SecurityManager::setAllReadOnly();
             }
         }
         else if (c.kind == "deny_file_path")
@@ -71,7 +51,8 @@ void applyWorkflowConstraints(const std::vector<kingsejong::korean_ir::WorkflowC
             }
             else
             {
-                SecurityManager::blockPath("/");
+                // 드라이브와 네트워크 경로를 가리지 않도록 전체 차단 상태로 둔다
+                SecurityManager::blockAllPaths();
             }
         }
         else if (c.kind == "deny_network")

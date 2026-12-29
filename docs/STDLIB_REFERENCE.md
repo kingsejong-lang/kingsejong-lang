@@ -1,7 +1,7 @@
 # KingSejong 표준 라이브러리 레퍼런스
 
 > 기준 버전: v0.5.0 (`kingsejong --version`)
-> 함수 목록은 `src/evaluator/Builtin.cpp` 의 등록 목록과 `stdlib/*.ksj` 의 정의에서 뽑았고, 예제의 결과는 모두 해당 버전 인터프리터로 실행해 확인한 값이다.
+> 함수 목록은 `src/evaluator/builtins/` 의 등록 목록과 `stdlib/*.ksj` 의 정의에서 뽑았고, 예제의 결과는 모두 해당 버전 인터프리터로 실행해 확인한 값이다.
 
 ---
 
@@ -28,7 +28,7 @@
 
 | 층 | 구현 | 사용 방법 | 개수 |
 |---|---|---|---|
-| 내장 함수 (builtin) | C++ (`src/evaluator/Builtin.cpp`) | 가져오기 없이 바로 호출 | 104개 |
+| 내장 함수 (builtin) | C++ (`src/evaluator/builtins/`) | 가져오기 없이 바로 호출 | 104개 |
 | stdlib 모듈 | KingSejong 코드 (`stdlib/*.ksj`) | `가져오기 "stdlib/이름"` | 14개 모듈, 함수 250개 |
 
 내장 함수 개수는 빌드에 따라 달라진다. SQLite 헤더가 없는 환경에서 빌드하면 `DB_*` 6개가 등록되지 않고, 브라우저(WASM, 플레이그라운드) 빌드에는 `HTTP_*` 3개가 없으며 `입력()` 은 호출하면 에러를 낸다.

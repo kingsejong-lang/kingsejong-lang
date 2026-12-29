@@ -4,6 +4,7 @@
  */
 
 #include "Parser.h"
+#include "common/CheckedInt.h"
 
 namespace kingsejong {
 namespace parser {
@@ -11,6 +12,18 @@ namespace parser {
 // ============================================================================
 // 패턴 매칭 파싱 (F5.5)
 // ============================================================================
+
+void Parser::skipToClosingBrace(int targetDepth)
+{
+    while (!curTokenIs(TokenType::EOF_TOKEN))
+    {
+        if (curTokenIs(TokenType::RBRACE) && braceDepth_ <= targetDepth + 1)
+        {
+            return;
+        }
+        nextToken();
+    }
+}
 
 std::unique_ptr<Expression> Parser::parseMatchExpression(std::unique_ptr<Expression> left)
 {
@@ -23,23 +36,26 @@ std::unique_ptr<Expression> Parser::parseMatchExpression(std::unique_ptr<Express
         return nullptr;
     }
 
-    nextToken(); // 첫 번째 패턴으로 이동
+    int openBraceDepth = braceDepth_;
+    nextToken(); // 첫 번째 패턴으로 이동 (이때 braceDepth_ 는 openBraceDepth + 1)
 
     std::vector<MatchCase> cases;
 
     while (curToken_.type != TokenType::RBRACE && curToken_.type != TokenType::EOF_TOKEN)
     {
         MatchCase matchCase = parseMatchCase();
+        if (!matchCase.pattern() || !matchCase.body())
+        {
+            skipToClosingBrace(openBraceDepth);
+            return nullptr;
+        }
         cases.push_back(std::move(matchCase));
 
-        if (peekTokenIs(TokenType::RBRACE))
+        if (curTokenIs(TokenType::RBRACE) && braceDepth_ <= openBraceDepth + 1)
         {
-            nextToken();
+            break;
         }
-        else
-        {
-            nextToken();
-        }
+        nextToken();
     }
 
     if (!curTokenIs(TokenType::RBRACE))
@@ -59,7 +75,6 @@ MatchCase Parser::parseMatchCase()
     auto pattern = parsePattern();
     if (!pattern)
     {
-        recordError("패턴 파싱 실패", curToken_.location);
         return MatchCase(nullptr, nullptr, nullptr);
     }
 
@@ -68,22 +83,36 @@ MatchCase Parser::parseMatchCase()
     {
         nextToken();
         nextToken();
+        size_t errorsBefore = errors_.size();
         guard = parseExpression(Precedence::LOWEST);
+        if (!guard)
+        {
+            if (errors_.size() == errorsBefore)
+            {
+                recordError("패턴 매칭 가드 파싱 실패", curToken_.location);
+            }
+            return MatchCase(std::move(pattern), nullptr, nullptr);
+        }
     }
 
-    if (!expectPeek(TokenType::ARROW))
+    if (!peekTokenIs(TokenType::ARROW))
     {
-        recordError("패턴 매칭 케이스에는 '->'가 필요합니다", curToken_.location);
+        recordError("패턴 매칭 케이스에는 '->'가 필요합니다", peekToken_.location);
         return MatchCase(std::move(pattern), nullptr, nullptr);
     }
+    nextToken(); // '->' 로 이동
 
     nextToken(); // 본문 표현식으로 이동
 
+    size_t errorsBefore = errors_.size();
     auto body = parseExpression(Precedence::LOWEST);
 
     if (!body)
     {
-        recordError("패턴 매칭 본문 파싱 실패", curToken_.location);
+        if (errors_.size() == errorsBefore)
+        {
+            recordError("패턴 매칭 본문 파싱 실패", curToken_.location);
+        }
         return MatchCase(std::move(pattern), nullptr, nullptr);
     }
 
@@ -107,11 +136,54 @@ std::unique_ptr<Pattern> Parser::parsePattern()
         return parseArrayPattern();
     }
 
-    if (curTokenIs(TokenType::INTEGER) || curTokenIs(TokenType::FLOAT) ||
+    bool negativeNumber = curTokenIs(TokenType::MINUS) &&
+                          (peekTokenIs(TokenType::INTEGER) || peekTokenIs(TokenType::FLOAT));
+
+    if (negativeNumber ||
+        curTokenIs(TokenType::INTEGER) || curTokenIs(TokenType::FLOAT) ||
         curTokenIs(TokenType::STRING) || curTokenIs(TokenType::CHAM) ||
         curTokenIs(TokenType::GEOJIT))
     {
+        size_t errorsBefore = errors_.size();
         auto value = parseExpression(Precedence::LOWEST);
+        if (!value || errors_.size() > errorsBefore)
+        {
+            return nullptr;
+        }
+
+        if (negativeNumber)
+        {
+            if (auto* unary = node_cast<UnaryExpression>(value.get()))
+            {
+                if (!unary->operand())
+                {
+                    return nullptr;
+                }
+                if (unary->op() == "-")
+                {
+                    if (auto* intLit = node_cast<IntegerLiteral>(unary->operand()))
+                    {
+                        if (!common::negationOverflows(intLit->value()))
+                        {
+                            std::string spelling = intLit->spelling().empty()
+                                ? std::string()
+                                : "-" + intLit->spelling();
+                            value = std::make_unique<IntegerLiteral>(-intLit->value(), std::move(spelling));
+                            value->setLocation(startLoc);
+                        }
+                    }
+                    else if (auto* floatLit = node_cast<FloatLiteral>(unary->operand()))
+                    {
+                        std::string spelling = floatLit->spelling().empty()
+                            ? std::string()
+                            : "-" + floatLit->spelling();
+                        value = std::make_unique<FloatLiteral>(-floatLit->value(), std::move(spelling));
+                        value->setLocation(startLoc);
+                    }
+                }
+            }
+        }
+
         auto pattern = std::make_unique<LiteralPattern>(std::move(value));
         pattern->setLocation(startLoc);
         return pattern;
@@ -137,22 +209,31 @@ std::unique_ptr<Pattern> Parser::parseArrayPattern()
 
     nextToken();
 
-    while (!curTokenIs(TokenType::RBRACKET) && !curTokenIs(TokenType::EOF_TOKEN))
+    while (!curTokenIs(TokenType::RBRACKET))
     {
-        auto pattern = parsePattern();
-        if (pattern)
+        if (curTokenIs(TokenType::EOF_TOKEN))
         {
-            elements.push_back(std::move(pattern));
+            recordError("배열 패턴이 닫히지 않았습니다. 이 '[' 에 맞는 ']' 가 없습니다.", startLoc);
+            return nullptr;
         }
 
-        if (peekTokenIs(TokenType::COMMA))
+        auto pattern = parsePattern();
+        if (!pattern)
         {
-            nextToken();
-            nextToken();
+            return nullptr;
         }
-        else if (peekTokenIs(TokenType::RBRACKET))
+        elements.push_back(std::move(pattern));
+
+        nextToken();
+        if (curTokenIs(TokenType::COMMA))
         {
             nextToken();
+            continue;
+        }
+        if (!curTokenIs(TokenType::RBRACKET) && !curTokenIs(TokenType::EOF_TOKEN))
+        {
+            recordError("배열 패턴의 요소 뒤에는 ',' 나 ']' 가 와야 합니다.", curToken_.location);
+            return nullptr;
         }
     }
 

@@ -192,8 +192,8 @@ make && ctest
 
 ```bash
 # 예제 실행
-./bin/kingsejong examples/prime_finder.ksj
-./bin/kingsejong examples/text_rpg.ksj
+./bin/kingsejong ../examples/prime_finder.ksj
+./bin/kingsejong ../examples/text_rpg.ksj
 ```
 
 전체 예제: [examples/](examples/)

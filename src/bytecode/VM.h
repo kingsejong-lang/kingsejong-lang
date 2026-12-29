@@ -44,6 +44,7 @@ struct CallFrame {
     std::shared_ptr<evaluator::Environment> frameEnv; ///< 이 호출의 환경 (끝나면 놓는다)
     size_t stackBase;                                ///< 피호출자가 있던 스택 위치 (복귀 시 여기까지 잘라낸다)
     size_t handlerBase;                              ///< 호출 시점의 핸들러 스택 크기
+    size_t pendingBase;                              ///< 호출 시점의 보류한 일 수
     bool isAsync;                                    ///< 비동기 함수: 결과를 Promise 로 감싼다
     bool isConstructor;                              ///< 생성자: 결과 대신 인스턴스를 돌려준다
     evaluator::Value instance;                       ///< 생성자가 만드는 인스턴스
@@ -57,13 +58,16 @@ struct Handler {
     bool hasFinally;
     size_t stackDepth;   ///< 등록 시점의 값 스택 크기
     size_t frameDepth;   ///< 등록 시점의 프레임 수
+    size_t pendingBase;  ///< 등록 시점의 보류한 일 수
     std::shared_ptr<evaluator::Environment> env;  ///< 등록 시점의 환경
 };
 
-/// finally 블록이 끝나면 이어 가야 할 일
+/// finally 블록이 끝나면 이어 가야 할 일. 블록이 도는 동안 그 블록 몫이 정확히 하나 쌓여 있고,
+/// 어떤 길로 블록을 나가든 사라진다. 중단·계속이 그 자리에 복사해 돌리는 블록은 END_FINALLY 없이
+/// 끝나므로 쌓지 않는다
 struct PendingAction {
-    enum class Kind { RETURN, THROW };
-    Kind kind;
+    enum class Kind { NONE, RETURN, THROW };   ///< NONE: 정상 흐름으로 들어왔다
+    Kind kind = Kind::NONE;
     evaluator::Value value;
 };
 

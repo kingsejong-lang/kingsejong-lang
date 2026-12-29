@@ -1,0 +1,29 @@
+diff --git a/src/security/SecurityManager.cpp b/src/security/SecurityManager.cpp
+index 68ad5cd..0fa6c40 100644
+--- a/src/security/SecurityManager.cpp
++++ b/src/security/SecurityManager.cpp
+@@ -525,23 +525,7 @@ bool SecurityManager::isAllowedByRules(const std::string& normalizedPath, FileOp
+     }
+ 
+ #if defined(_WIN32)
+-    // 다 푼 뒤 루트가 X:/ 모양이 아니면 로컬 파일의 다른 이름일 수 있어 규칙과 견줄 수 없다
+-    if (!hasWindowsDriveRoot(normalizedPath))
+-    {
+-        if (!blacklist_.empty())
+-        {
+-            return false;
+-        }
+-        if (!readOnlyPaths_.empty() &&
+-            (operation == FileOperation::WRITE || operation == FileOperation::DELETE))
+-        {
+-            return false;
+-        }
+-        if (currentMode_ == SecurityMode::UNTRUSTED)
+-        {
+-            return false;
+-        }
+-    }
++    // MUTANT: non-drive-root denial disabled
+ #endif
+ 
+     // 모드별 처리

@@ -1,0 +1,17 @@
+diff --git a/src/security/SecurityManager.cpp b/src/security/SecurityManager.cpp
+index 68ad5cd..400aa0b 100644
+--- a/src/security/SecurityManager.cpp
++++ b/src/security/SecurityManager.cpp
+@@ -86,12 +86,7 @@ constexpr int kMaxLinkHops = 40;
+ 
+ bool isLinkStatus(const fs::file_status& status)
+ {
+-#if defined(_MSC_VER)
+-    // MSVC STL 은 NTFS 디렉터리 정션을 file_type::symlink 이 아니라 file_type::junction 으로 돌려준다
+-    return fs::is_symlink(status) || status.type() == fs::file_type::junction;
+-#else
+     return fs::is_symlink(status);
+-#endif
+ }
+ 
+ #if defined(_WIN32)

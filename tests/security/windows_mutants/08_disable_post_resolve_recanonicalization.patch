@@ -1,0 +1,83 @@
+diff --git a/src/security/SecurityManager.cpp b/src/security/SecurityManager.cpp
+--- a/src/security/SecurityManager.cpp
++++ b/src/security/SecurityManager.cpp
+@@ -372,43 +372,16 @@
+ std::optional<fs::path> resolvePath(const fs::path& path, bool* postLinkAmbiguous = nullptr)
+ {
+ #if defined(_WIN32)
+-    fs::path current = path;
+-    for (int passes = 0;;)
+-    {
+-        std::optional<fs::path> real = resolveLinks(current, postLinkAmbiguous);
+-        if (!real)
+-        {
+-            return real;
+-        }
+-        if (postLinkAmbiguous != nullptr &&
+-            hasWindowsPathAmbiguity(real->string(),
+-                                    SecurityManager::hasWindowsDriveRoot(real->generic_string()) ||
+-                                        SecurityManager::isWindowsVerbatimPath(real->string())))
+-        {
+-            *postLinkAmbiguous = true;
+-        }
+-        if (!SecurityManager::hasWindowsDriveRoot(real->generic_string()))
+-        {
+-            return real;
+-        }
+-        // 앞부분을 풀며 접두(\\?\, \\.\, //?/)가 벗겨져 드라이브 경로가 됐으면,
+-        // 접두 없이 파일 API 에 넘겼을 때와 같은 이름으로 다시 정리한다. 이름이 바뀌어
+-        // 있는 파일이나 링크를 새로 가리키면 다시 푼다
+-        const auto recanonicalized = prepareWindowsPath(real->string());
+-        if (!recanonicalized)
+-        {
+-            return std::nullopt;
+-        }
+-        if (recanonicalized->generic_string() == real->generic_string())
+-        {
+-            return recanonicalized;
+-        }
+-        if (++passes > kMaxLinkHops)
+-        {
+-            return std::nullopt;
+-        }
+-        current = *recanonicalized;
+-    }
++    // MUTANT: post-resolve drive path recanonicalization disabled
++    std::optional<fs::path> real = resolveLinks(path, postLinkAmbiguous);
++    if (postLinkAmbiguous != nullptr && real &&
++        hasWindowsPathAmbiguity(real->string(),
++                                SecurityManager::hasWindowsDriveRoot(real->generic_string()) ||
++                                    SecurityManager::isWindowsVerbatimPath(real->string())))
++    {
++        *postLinkAmbiguous = true;
++    }
++    return real;
+ #else
+     static_cast<void>(postLinkAmbiguous);
+     std::optional<fs::path> real = resolveLinks(path);
+@@ -1030,24 +1003,7 @@
+         fs::path folderPath(*folder);
+ 
+ #if defined(_WIN32)
+-        // 상위 폴더를 풀며 접두가 벗겨져 드라이브 경로가 됐으면, 접두 없이 파일 API 에 넘겼을 때의 이름으로 맞춘다
+-        fs::path combined = folderPath / name;
+-        if (hasWindowsDriveRoot(combined.generic_string()))
+-        {
+-            const auto recanonicalized = prepareWindowsPath(combined.string());
+-            if (!recanonicalized)
+-            {
+-                return std::nullopt;
+-            }
+-            if (!hasWindowsDriveRoot(recanonicalized->generic_string()) || !recanonicalized->has_filename())
+-            {
+-                const std::string recanonicalizedStr = recanonicalized->generic_string();
+-                static_cast<void>(comparisonKey(recanonicalizedStr));
+-                return recanonicalizedStr;
+-            }
+-            folderPath = recanonicalized->parent_path();
+-            name = recanonicalized->filename();
+-        }
++        // MUTANT: entryPath drive recanonicalization disabled
+         // 링크를 따라가지 않고 디스크의 긴 이름(8.3·대소문자·끝 점)으로 바꾼다
+         name = onDiskEntryName(folderPath, name);
+ #endif

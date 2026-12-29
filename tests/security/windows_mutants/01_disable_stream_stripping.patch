@@ -1,0 +1,24 @@
+diff --git a/src/security/SecurityManager.cpp b/src/security/SecurityManager.cpp
+index 68ad5cd..4fde8c0 100644
+--- a/src/security/SecurityManager.cpp
++++ b/src/security/SecurityManager.cpp
+@@ -107,18 +107,11 @@ std::optional<fs::path> prepareWindowsPath(const std::string& rawPath)
+     fs::path p(rawPath);
+     if (SecurityManager::isWindowsVerbatimPath(rawPath))
+     {
+-        p = fs::path(SecurityManager::stripWindowsStreams(p.lexically_normal().string()));
++        p = p.lexically_normal();
+         return p.empty() ? std::nullopt : std::optional<fs::path>(p);
+     }
+ 
+     p = fs::absolute(p);
+-    const std::string before = p.string();
+-    const std::string stripped = SecurityManager::stripWindowsStreams(before);
+-    if (stripped.empty())
+-    {
+-        return std::nullopt;
+-    }
+-    p = (stripped != before) ? fs::absolute(fs::path(stripped)) : fs::path(stripped);
+ 
+     // 중간 폴더의 끝 점·공백(out/missing /a 등)도 각 접두사를 GetFullPathNameW 에 통과시켜 맞춘다
+     if (SecurityManager::hasWindowsDriveRoot(p.generic_string()))

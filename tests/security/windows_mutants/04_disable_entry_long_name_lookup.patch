@@ -1,0 +1,33 @@
+diff --git a/src/security/SecurityManager.cpp b/src/security/SecurityManager.cpp
+index 68ad5cd..ea9fb50 100644
+--- a/src/security/SecurityManager.cpp
++++ b/src/security/SecurityManager.cpp
+@@ -141,26 +141,8 @@ std::optional<fs::path> prepareWindowsPath(const std::string& rawPath)
+  */
+ fs::path onDiskEntryName(const fs::path& folder, const fs::path& name)
+ {
+-    const std::wstring wideName = name.wstring();
+-    // FindFirstFileW 는 * 와 ? 를 와일드카드로 해석하므로 포함된 이름은 조회하지 않는다
+-    if (wideName.find_first_of(L"*?") != std::wstring::npos)
+-    {
+-        return name;
+-    }
+-    WIN32_FIND_DATAW findData{};
+-    const fs::path candidate = folder / name;
+-    const HANDLE handle = ::FindFirstFileW(candidate.c_str(), &findData);
+-    if (handle == INVALID_HANDLE_VALUE)
+-    {
+-        return name;
+-    }
+-    ::FindClose(handle);
+-    const std::wstring_view found(findData.cFileName);
+-    if (found.empty() || found == L"." || found == L"..")
+-    {
+-        return name;
+-    }
+-    return fs::path(found);
++    static_cast<void>(folder);
++    return name;
+ }
+ #endif
+ 

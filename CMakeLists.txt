@@ -246,8 +246,6 @@ FetchContent_MakeAvailable(json)
 
 # 테스트 파일 수집
 file(GLOB_RECURSE TEST_SOURCES "tests/*.cpp")
-# manual_lexer_test.cpp 는 main 함수가 있으므로 제외
-list(FILTER TEST_SOURCES EXCLUDE REGEX "manual_lexer_test\\.cpp$")
 
 if(TEST_SOURCES)
     # 테스트 실행 파일 생성
@@ -391,6 +389,17 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/cli/third_party_test.py
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
+    add_test(
+        NAME cli-process-exit
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/cli/process_exit.py
+                $<TARGET_FILE:kingsejong>
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
+        NAME builtin-test-coverage
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/cli/builtin_test_coverage.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
 endif()
 
 # 스크립트 이름 뒤의 인자와 -- 뒤의 인자가 명령줄_인자() 로 넘어가는지 실제 바이너리로 본다
@@ -483,6 +492,34 @@ if(SQLite3_FOUND)
         COMMAND $<TARGET_FILE:kingsejong> --vm tests/stdlib/db_test.ksj
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
+endif()
+
+# 딕셔너리·assert·HTTP 내장 함수 계약 시험 (외부 서버 없이 실행)
+add_test(
+    NAME builtin-contract
+    COMMAND $<TARGET_FILE:kingsejong> tests/stdlib/builtin_contract_test.ksj
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+add_test(
+    NAME builtin-contract-vm
+    COMMAND $<TARGET_FILE:kingsejong> --vm tests/stdlib/builtin_contract_test.ksj
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+set_tests_properties(builtin-contract builtin-contract-vm PROPERTIES PASS_REGULAR_EXPRESSION "^ok")
+
+# SQLite 가 있는 빌드에서만 메모리 DB 수명 주기 시험을 등록한다
+if(SQLite3_FOUND)
+    add_test(
+        NAME db-lifecycle
+        COMMAND $<TARGET_FILE:kingsejong> tests/stdlib/db_lifecycle_test.ksj
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
+        NAME db-lifecycle-vm
+        COMMAND $<TARGET_FILE:kingsejong> --vm tests/stdlib/db_lifecycle_test.ksj
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(db-lifecycle db-lifecycle-vm PROPERTIES PASS_REGULAR_EXPRESSION "^ok")
 endif()
 
 # 설치 규칙

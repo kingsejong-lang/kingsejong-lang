@@ -1,0 +1,8 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+학생들 각각에 대해 학생으로 {
+    출력(학생["이름"])
+}
+--- stdout

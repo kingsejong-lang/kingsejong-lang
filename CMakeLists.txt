@@ -389,6 +389,18 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/cli/third_party_test.py
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
+    # CLI·LSP·디버거·REPL 실행 파일의 프로세스 경계 종단 테스트.
+    foreach(_suite cli lsp debugger repl)
+        add_test(
+            NAME tooling-${_suite}
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/tooling/test_${_suite}.py
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        )
+        set_tests_properties(tooling-${_suite} PROPERTIES
+            ENVIRONMENT "KINGSEJONG=$<TARGET_FILE:kingsejong>;PYTHONIOENCODING=utf-8;PYTHONDONTWRITEBYTECODE=1"
+            TIMEOUT 120
+        )
+    endforeach()
     add_test(
         NAME cli-process-exit
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/cli/process_exit.py

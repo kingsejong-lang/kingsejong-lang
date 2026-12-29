@@ -7,10 +7,12 @@
  * @date 2026-12-07
  */
 
+#include "korean_ir/ConstraintGuard.h"
 #include "korean_ir/Disambiguator.h"
 #include "korean_ir/DiscourseContext.h"
 #include "korean_ir/DomainSchema.h"
 #include "korean_ir/InflectionNormalizer.h"
+#include "korean_ir/LockEntry.h"
 #include "korean_ir/SourceMap.h"
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -42,46 +44,6 @@ enum class CompileOutcome
  * @return Canonical uppercase name matching `corpus.json` and verification contracts.
  */
 std::string outcomeToString(CompileOutcome outcome);
-
-/**
- * @struct LockEntry
- * @brief Deterministic lockfile payload binding raw source SHA-256 to lowered KSJ code.
- */
-struct LockEntry
-{
-    std::string schemaVersion = "0.1";  ///< Lockfile format version (`"schema_version"`).
-    std::string sourceSha256;           ///< Raw source byte SHA-256 hex digest (`"source_sha256"`).
-    bool deterministic = true;          ///< False if Layer 3 qualitative effect is present (`"deterministic"`).
-    bool traceWorkflow = false;         ///< Whether `--trace-workflow` hooks were emitted (`"trace_workflow"`).
-    std::string loweredKsj;             ///< Canonical lowered KingSejong source (`"lowered_ksj"`).
-};
-
-/**
- * @brief Serialize a LockEntry to its canonical snake_case JSON representation.
- * @param entry LockEntry to serialize.
- * @return JSON object with `schema_version`, `source_sha256`, `deterministic`, `trace_workflow`, `lowered_ksj`.
- */
-nlohmann::json lockEntryToJson(const LockEntry& entry);
-
-/**
- * @brief Deserialize and strictly validate a LockEntry from a JSON object.
- * @param j Parsed JSON value.
- * @return Validated LockEntry, or std::nullopt if malformed or invalid SHA-256 format.
- */
-std::optional<LockEntry> lockEntryFromJson(const nlohmann::json& j);
-
-/**
- * @struct WorkflowConstraint
- * @brief Security or runtime prohibition extracted from a Korean constraint sentence (`~하지 않는다`, `~해서는 안 된다`).
- */
-struct WorkflowConstraint
-{
-    std::string kind;         ///< Kind: "deny_file_delete", "deny_file_write", "deny_file_path", "deny_network", "runtime_invariant".
-    std::string target;       ///< Restricted path, domain, resource, or "*" wildcard.
-    std::string verb;         ///< Prohibited verb lemma (if applicable).
-    std::string rawSentence;  ///< Original Korean constraint sentence.
-    int mdLine = 0;           ///< 1-based originating Markdown line number.
-};
 
 /**
  * @struct DiagnosticEntry

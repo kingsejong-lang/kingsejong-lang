@@ -569,6 +569,7 @@ VM::Step VM::executeInstruction() {
             handler.finallyIp = handler.hasFinally ? ip_ + finallyOffset : 0;
             handler.stackDepth = stack_.size();
             handler.frameDepth = frames_.size();
+            handler.pendingBase = pending_.size();
             handler.env = env_;
             handlers_.push_back(std::move(handler));
             break;
@@ -579,10 +580,16 @@ VM::Step VM::executeInstruction() {
         case OpCode::THROW:
             raise(Evaluator::throwValue(pop()));
             break;
+        case OpCode::BEGIN_FINALLY:
+            pending_.push_back({PendingAction::Kind::NONE, Value()});
+            break;
+        case OpCode::LEAVE_FINALLY:
+            pending_.pop_back();
+            break;
         case OpCode::END_FINALLY: {
-            if (pending_.empty()) break;
             PendingAction action = std::move(pending_.back());
             pending_.pop_back();
+            if (action.kind == PendingAction::Kind::NONE) break;
             if (action.kind == PendingAction::Kind::RETURN) {
                 return doReturn(action.value);
             }
@@ -788,6 +795,7 @@ void VM::enterFunction(const std::shared_ptr<evaluator::Function>& func, size_t 
     frame.frameEnv = funcEnv;
     frame.stackBase = stackBase;
     frame.handlerBase = handlers_.size();
+    frame.pendingBase = pending_.size();
     frame.isAsync = func->isAsync();
     frame.isConstructor = isConstructor;
     frame.instance = instance;
@@ -812,6 +820,7 @@ VM::Step VM::doReturn(Value result) {
         Handler handler = handlers_.back();
         handlers_.pop_back();
         if (handler.hasFinally) {
+            pending_.resize(handler.pendingBase);   // 이 시도 문 안에서 보류한 일은 새 반환이 덮어쓴다
             pending_.push_back({PendingAction::Kind::RETURN, result});
             stack_.resize(handler.stackDepth);
             env_ = handler.env;
@@ -827,6 +836,7 @@ VM::Step VM::doReturn(Value result) {
                 : done.isAsync       ? Evaluator::wrapAsync(result)
                                      : result;
 
+    pending_.resize(done.pendingBase);
     stack_.resize(done.stackBase);
     ip_ = done.returnIp;
     dropFrame(done);
@@ -870,6 +880,7 @@ bool VM::rejectAsyncFrame(const Value& error, size_t frameDepth) {
         frames_.pop_back();
         if (frame.isAsync) {
             while (handlers_.size() > frame.handlerBase) handlers_.pop_back();
+            pending_.resize(frame.pendingBase);
             stack_.resize(frame.stackBase);
             ip_ = frame.returnIp;
             dropFrame(frame);
@@ -890,6 +901,7 @@ bool VM::unwindToHandler(const Value& error) {
             return true;
         }
         handlers_.pop_back();
+        pending_.resize(handler.pendingBase);   // 이 시도 문 안에서 보류한 일은 새 예외가 덮어쓴다
         stack_.resize(handler.stackDepth);
         env_ = handler.env;
 

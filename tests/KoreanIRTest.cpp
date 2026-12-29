@@ -44,7 +44,7 @@ class KoreanIRTest : public ::testing::Test
 protected:
     void SetUp() override
     {
-        schema_ = DomainSchema::loadFromFile("scripts/korean_ir_spike/schema.json");
+        schema_ = DomainSchema::loadFromFile("stdlib/korean_ir/schema.json");
     }
 
     DomainSchema schema_;

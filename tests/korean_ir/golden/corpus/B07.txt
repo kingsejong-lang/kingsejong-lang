@@ -1,0 +1,6 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+_직전결과 = 줄별_읽기(로그파일)
+--- stdout

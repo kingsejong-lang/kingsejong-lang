@@ -1,0 +1,7 @@
+outcome: COMPILE_ERROR
+run: skip
+vm: skip
+status: correct-reject
+--- ksj
+--- stdout
+skip

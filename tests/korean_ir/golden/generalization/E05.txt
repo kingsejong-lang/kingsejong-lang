@@ -1,0 +1,7 @@
+outcome: UNKNOWN_VERB_ERROR
+run: skip
+vm: skip
+status: correct-reject
+--- ksj
+--- stdout
+skip

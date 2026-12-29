@@ -30,6 +30,7 @@ namespace evaluator {
 class Environment;
 class Value;
 class ClassDefinition;
+class DeferredRelease;
 
 /**
  * @class Function
@@ -71,6 +72,11 @@ public:
         , isAsync_(isAsync)
         , classDef_(nullptr)
     {}
+
+    /// 닫힌 환경과 클래스 정의를 재귀 없이 놓는다
+    ~Function();
+    Function(const Function&) = delete;
+    Function& operator=(const Function&) = delete;
 
     /// 이 메서드·생성자를 정의한 클래스의 부모 클래스. 없으면 nullptr ('상위' 를 묶지 않는다)
     const std::shared_ptr<ClassDefinition>& superClassDef() const { return superClassDef_; }
@@ -200,6 +206,11 @@ public:
      */
     ClassInstance(std::shared_ptr<ClassDefinition> classDef, std::shared_ptr<ClassInstance> target);
 
+    /// 필드 값과 클래스 정의, 대상을 재귀 없이 놓는다
+    ~ClassInstance();
+    ClassInstance(const ClassInstance&) = delete;
+    ClassInstance& operator=(const ClassInstance&) = delete;
+
     const std::shared_ptr<ClassDefinition>& classDef() const { return classDef_; }
 
     /// '상위' 프록시인지
@@ -267,6 +278,11 @@ public:
      * @brief Promise 생성자
      */
     Promise();
+
+    /// 이행 값이나 거부 이유를 재귀 없이 놓는다
+    ~Promise();
+    Promise(const Promise&) = delete;
+    Promise& operator=(const Promise&) = delete;
 
     /**
      * @brief 프로미스 상태 반환
@@ -355,6 +371,8 @@ public:
 private:
     types::TypeKind type_;  ///< 값의 타입
     ValueData data_;        ///< 실제 데이터
+
+    friend class DeferredRelease;  ///< 해제할 때 안에 든 shared_ptr 를 옮겨 간다
 
 public:
     /**

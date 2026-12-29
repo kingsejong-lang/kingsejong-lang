@@ -1,0 +1,6 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+_직전결과 = 점수들을 변환한다(함수(_항목) { 반환 _항목 * 2 })
+--- stdout

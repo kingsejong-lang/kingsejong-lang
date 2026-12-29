@@ -228,6 +228,7 @@ perf: 성능 개선
 ## 라이센스
 
 이 프로젝트는 **MIT 라이센스** 하에 배포됩니다. [LICENSE](LICENSE) 참조.
+배포물에 들어가는 제3자 코드의 저작권 표시와 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 참조.
 
 ---
 

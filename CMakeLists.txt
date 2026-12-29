@@ -269,6 +269,17 @@ if(Python3_Interpreter_FOUND)
                 --interpreter $<TARGET_FILE:kingsejong> --gate ALL
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
+    # 외부 의존성을 더하거나 버전을 올리면서 THIRD_PARTY_NOTICES.md 를 고치지 않으면 실패한다
+    add_test(
+        NAME third-party-notices
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_third_party.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
+        NAME third-party-scripts
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/cli/third_party_test.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
 endif()
 
 # 스크립트 이름 뒤의 인자와 -- 뒤의 인자가 명령줄_인자() 로 넘어가는지 실제 바이너리로 본다

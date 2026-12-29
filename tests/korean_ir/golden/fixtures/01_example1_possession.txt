@@ -1,0 +1,8 @@
+outcome: COMPILED
+run: skip
+vm: skip
+--- ksj
+철수_사과 = 5  # 단위: 개
+출력(철수_사과)
+--- stdout
+skip

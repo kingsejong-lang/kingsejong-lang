@@ -1,0 +1,8 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: wrong-accept-fail
+--- ksj
+all_햄버거 = 햄버거_사기(길이(모든_학생))
+햄버거_전달하기(all_햄버거, 모든_학생)
+--- stdout

@@ -1,0 +1,8 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+_직전결과 = 검증(보고서)
+파일_쓰기(로그파일, _직전결과)
+알림_전송(관리자, "완료")
+--- stdout

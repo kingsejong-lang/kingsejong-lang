@@ -350,6 +350,13 @@ if(Python3_Interpreter_FOUND)
                 --interpreter $<TARGET_FILE:kingsejong> --gate ALL
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
+    # 하향·실행 결과가 골든 파일과 같은지 본다. 결과를 바꿨으면 --update 로 갱신해 차이를 함께 커밋한다.
+    add_test(
+        NAME korean-ir-golden
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/korean_ir/verify_golden.py
+                --interpreter $<TARGET_FILE:kingsejong>
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
     # 외부 의존성을 더하거나 버전을 올리면서 THIRD_PARTY_NOTICES.md 를 고치지 않으면 실패한다
     add_test(
         NAME third-party-notices

@@ -1,0 +1,10 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: pass
+--- ksj
+숫자 = 16
+_직전결과 = 제곱근(숫자)
+출력(_직전결과)
+--- stdout
+4.0

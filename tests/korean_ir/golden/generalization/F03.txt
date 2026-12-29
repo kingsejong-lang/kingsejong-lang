@@ -1,0 +1,9 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: wrong-accept-silent
+--- ksj
+점수들 = [30, 10, 20]
+출력(점수들)
+--- stdout
+[30, 10, 20]

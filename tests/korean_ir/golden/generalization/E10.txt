@@ -1,0 +1,7 @@
+outcome: COMPILED
+run: fail
+vm: same
+status: wrong-accept-fail
+--- ksj
+_직전결과 = 응답_받기(서버)
+--- stdout

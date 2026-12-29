@@ -50,7 +50,8 @@ public:
         InvalidRequest = -32600,   // 잘못된 요청
         MethodNotFound = -32601,   // 메서드 없음
         InvalidParams = -32602,    // 잘못된 파라미터
-        InternalError = -32603     // 내부 에러
+        InternalError = -32603,    // 내부 에러
+        RequestFailed = -32803     // 올바른 요청이지만 처리할 수 없음 (메시지를 사용자에게 보인다)
     };
 
     JsonRpc() = default;

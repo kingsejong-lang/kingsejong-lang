@@ -295,104 +295,43 @@ jobs:
         export UBSAN_OPTIONS=print_stacktrace=1
         ctest --test-dir build --output-on-failure
 
-  benchmark:
-    name: Performance Benchmarks
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v7
-
-    - name: Install dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y g++-13 python3
-
-    - name: Configure CMake
-      run: cmake -B build -DCMAKE_BUILD_TYPE=Release
-
-    - name: Build
-      run: cmake --build build
-
-    - name: Run benchmarks
-      run: |
-        cd benchmarks
-        python3 run_benchmarks.py --interpreter ../build/bin/kingsejong --runs 5 --output benchmark_results.txt
-
-    - name: Display results
-      if: always()
-      run: |
-        echo "=== Benchmark Results ==="
-        cat benchmarks/benchmark_results.txt || echo "No results file found"
-
-    - name: Upload benchmark results
-      if: always()
-      uses: actions/upload-artifact@v7
-      with:
-        name: benchmark-results
-        path: benchmarks/benchmark_results.txt
-
-  regression-test:
-    name: Performance Regression Test
+  performance:
+    name: Performance Comparison
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
-      pull-requests: write  # 회귀가 나면 PR 에 결과 댓글을 단다
 
     steps:
     - name: Checkout code
       uses: actions/checkout@v7
+      with:
+        fetch-depth: 0  # 기준 커밋을 찾으려면 이력이 필요하다
 
     - name: Install dependencies
       run: |
         sudo apt-get update
         sudo apt-get install -y g++-13 python3
 
-    - name: Configure CMake
-      run: cmake -B build -DCMAKE_BUILD_TYPE=Release
-
-    - name: Build
-      run: cmake --build build
-
-    - name: Run regression tests
-      id: regression
+    # 기준은 PR 이면 대상 브랜치와의 공통 조상, push 면 바로 앞 커밋이다
+    - name: Check out base commit
       run: |
-        cd benchmarks
-        python3 regression_test.py
+        if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+          base=$(git merge-base "origin/$GITHUB_BASE_REF" HEAD)
+        else
+          base=$(git rev-parse HEAD~1)
+        fi
+        git worktree add --detach "$RUNNER_TEMP/base" "$base"
 
-    - name: Upload regression results
-      if: always()
-      uses: actions/upload-artifact@v7
-      with:
-        name: regression-results
-        path: benchmarks/regression_results.json
+    - name: Build base and head
+      run: |
+        for source in "$RUNNER_TEMP/base" "$GITHUB_WORKSPACE"; do
+          cmake -S "$source" -B "$source/build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$source/build" --target kingsejong -j"$(nproc)"
+        done
 
-    - name: Comment on PR (if regression detected)
-      if: failure() && github.event_name == 'pull_request'
-      uses: actions/github-script@v9
-      with:
-        script: |
-          const fs = require('fs');
-          const results = JSON.parse(fs.readFileSync('benchmarks/regression_results.json', 'utf8'));
-
-          let comment = '## ⚠️ Performance Regression Detected\n\n';
-          comment += '| Benchmark | Status | Time | Threshold |\n';
-          comment += '|-----------|--------|------|----------|\n';
-
-          for (const [name, data] of Object.entries(results)) {
-            if (!data.passed) {
-              const status = data.error ? '❌ Error' : '🔴 Regression';
-              const time = data.avg ? `${data.avg.toFixed(3)}s` : 'N/A';
-              const threshold = data.threshold ? `${data.threshold}s` : 'N/A';
-              comment += `| ${name} | ${status} | ${time} | ${threshold} |\n`;
-            }
-          }
-
-          await github.rest.issues.createComment({
-            issue_number: context.issue.number,
-            owner: context.repo.owner,
-            repo: context.repo.repo,
-            body: comment
-          });
+    # 결과 표는 잡 요약에도 남는다
+    - name: Compare performance
+      run: |
+        python3 benchmarks/regression_test.py \
+          --base "$RUNNER_TEMP/base/build/bin/kingsejong" --head build/bin/kingsejong

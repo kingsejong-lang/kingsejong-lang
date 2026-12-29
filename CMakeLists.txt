@@ -368,6 +368,16 @@ if(Python3_Interpreter_FOUND)
                 --binary $<TARGET_FILE:kingsejong> ${STDLIB_MODULES_SKIP_ARGS}
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
+    # 성능 비교 도구(benchmarks/regression_test.py)를 가짜 실행 파일로 검사한다. CPU 시간을 재므로
+    # 다른 테스트와 함께 돌리지 않는다. Windows 에는 도구가 쓰는 os.wait4 가 없다.
+    if(NOT WIN32)
+        add_test(
+            NAME perf-gate
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/cli/perf_gate_test.py
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        )
+        set_tests_properties(perf-gate PROPERTIES RUN_SERIAL TRUE)
+    endif()
     # 외부 의존성을 더하거나 버전을 올리면서 THIRD_PARTY_NOTICES.md 를 고치지 않으면 실패한다
     add_test(
         NAME third-party-notices

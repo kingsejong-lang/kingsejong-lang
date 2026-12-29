@@ -1,0 +1,8 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+만약 (길이(목록) == 0) {
+    출력("비어있음")
+}
+--- stdout

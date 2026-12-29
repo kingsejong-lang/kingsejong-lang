@@ -30,7 +30,7 @@ Phase 1·2 머지 직후 별도 설계 변경 없이 바로 착수·완료할 �
 | ID | 상태 | 작업 항목 | 주요 대상 | 완료 기준 | 남은 것 |
 |---|---|---|---|---|---|
 | `T-NOW-1` | ✅ 완료 (v0.9.0) | `kingsejong workflow` CLI·옵션·예제 문서화 | [CHANGELOG.md](../CHANGELOG.md)(v0.9.0), [USER_GUIDE.md](./USER_GUIDE.md), [LANGUAGE_REFERENCE.md](./LANGUAGE_REFERENCE.md) | `--schema`, `--emit-ksj`, `--trace-workflow`, `--lock`, `--verify-lock`, `--allow-qualitative`, `--vm`, `--sandbox` 옵션 설명 및 실행 예제 수록 | 없음 |
-| `T-NOW-2` | 일부 완료 (v0.9.0) | 도메인 스키마 정식 리소스 이전 및 스파이크 정리 | `stdlib/korean_ir/schema.json`, `scripts/korean_ir_spike/` | 정식 스키마 리소스(`stdlib/korean_ir/schema.json`, 424개 격틀) 및 기본 탐색 경로 연결 완료 | 수용 게이트 `V1`–`V12` 가 옮기기 전의 스키마(`scripts/korean_ir_spike/schema.json`)를 쓴다(`KIR-W01`) |
+| `T-NOW-2` | ✅ 완료 (v0.9.0) | 도메인 스키마 정식 리소스 이전 및 스파이크 정리 | `stdlib/korean_ir/schema.json`, `scripts/korean_ir_spike/` | 정식 스키마 리소스(`stdlib/korean_ir/schema.json`, 424개 격틀) 및 기본 탐색 경로 연결 완료 | 없음 |
 | `T-NOW-3` | ✅ 완료 (v0.9.0) | 머지 완료 작업 브랜치 정리 | `feat/korean-ir-phase2`, `research/korean-procedural-ir-spike` 등 | `main`에 머지 완료된 로컬/원격 작업 브랜치 정리 | 없음 |
 
 ---

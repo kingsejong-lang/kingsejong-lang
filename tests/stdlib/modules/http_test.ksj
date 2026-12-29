@@ -1,0 +1,54 @@
+# stdlib/http 에서 네트워크를 쓰지 않는 함수. 요청을 보내는 함수는 tests/stdlib/uncalled.txt 에 있다
+가져오기 "stdlib/http"
+
+헤더들 = [["Content-Type", "text/plain"], ["X-Count", "3"]]
+응답 = [["상태", 200], ["본문", "안녕"], ["헤더", 헤더들]]
+빈_응답 = []
+
+assert_같음(응답_상태(응답), 200)
+assert_같음(응답_상태(빈_응답), 0)
+assert_같음(응답_상태(없음), 0)
+assert_같음(응답_상태([["본문", "상태"]]), 0)
+assert_같음(응답_본문(응답), "안녕")
+assert_같음(응답_본문([["본문", "앞"], ["상태", 200]]), "앞")
+assert_같음(응답_본문([["상태", 200], ["본문", "뒤"]]), "뒤")
+assert_같음(응답_본문(빈_응답), "")
+assert_같음(응답_본문(없음), "")
+assert_같음(응답_본문([["상태", "본문"]]), "")
+assert_같음(응답_헤더(응답), [["Content-Type", "text/plain"], ["X-Count", "3"]])
+assert_같음(응답_헤더([["헤더", [["X-Count", "3"]]], ["상태", 200]]), [["X-Count", "3"]])
+assert_같음(응답_헤더(빈_응답), [])
+assert_같음(응답_헤더(없음), [])
+assert_같음(응답, [["상태", 200], ["본문", "안녕"], ["헤더", [["Content-Type", "text/plain"], ["X-Count", "3"]]]])
+
+assert_같음(헤더_찾기(헤더들, "X-Count"), "3")
+assert_같음(헤더_찾기(헤더들, "Content-Type"), "text/plain")
+assert_같음(헤더_찾기(헤더들, "Accept"), "")
+assert_같음(헤더_찾기([], "Accept"), "")
+assert_같음(헤더_찾기(없음, "Accept"), "")
+assert_같음(헤더들, [["Content-Type", "text/plain"], ["X-Count", "3"]])
+
+# 2xx 만 성공이다
+assert_같음(성공인가(응답), 참)
+assert_같음(성공인가([["상태", 299]]), 참)
+assert_같음(성공인가([["상태", 199]]), 거짓)
+assert_같음(성공인가([["상태", 300]]), 거짓)
+assert_같음(성공인가([["상태", 404]]), 거짓)
+assert_같음(성공인가(빈_응답), 거짓)
+assert_같음(빈_응답, [])
+
+assert_같음(REST_클라이언트("http://a.example/api"), [["기본_URL", "http://a.example/api"]])
+assert_같음(REST_클라이언트(""), [["기본_URL", ""]])
+assert_다름(REST_클라이언트("http://a.example"), REST_클라이언트("http://b.example"))
+
+파라미터들 = [["q", "a b"], ["이름", "가&나"], ["page", 2]]
+인코딩된 = "q=a%20b&%EC%9D%B4%EB%A6%84=%EA%B0%80%26%EB%82%98&page=2"
+assert_같음(쿼리_문자열(파라미터들), 인코딩된)
+assert_같음(쿼리_문자열([["빈값", ""]]), "%EB%B9%88%EA%B0%92=")
+assert_같음(쿼리_문자열([]), "")
+assert_같음(URL_쿼리_추가("http://a.example/s", 파라미터들), "http://a.example/s?" + 인코딩된)
+assert_같음(URL_쿼리_추가("http://a.example/s", []), "http://a.example/s")
+assert_같음(URL_쿼리_추가("", [["a", 1]]), "?a=1")
+assert_같음(파라미터들, [["q", "a b"], ["이름", "가&나"], ["page", 2]])
+
+출력("ok")

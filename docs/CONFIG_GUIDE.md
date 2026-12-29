@@ -1,7 +1,5 @@
 # KingSejong 설정 파일 가이드
 
-> **버전**: v0.5.0
-> **최종 업데이트**: 2025-11-21
 > **대상**: Linter 및 Formatter 설정 방법
 
 ---
@@ -24,12 +22,17 @@ KingSejong 언어는 코드 품질 향상을 위한 **Linter**와 **Formatter**�
   "rules": {
     "unused-variable": "warning",
     "dead-code": "warning",
-    "no-self-comparison": "error",
+    "no-self-comparison": "warning",
     "constant-condition": "warning",
     "empty-block": "warning",
     "no-magic-number": "hint",
     "no-shadowing": "warning",
-    "no-unused-parameter": "hint"
+    "no-unused-parameter": "warning",
+    "naming-convention": "warning",
+    "function-complexity": "warning",
+    "unused-import": "warning",
+    "import-order": "warning",
+    "josa-agreement": "warning"
   }
 }
 ```
@@ -46,117 +49,11 @@ KingSejong 언어는 코드 품질 향상을 위한 **Linter**와 **Formatter**�
 | `"warning"` | 경고 | 경고 메시지 표시 |
 | `"error"` | 에러 | 에러로 처리 (빌드 실패 가능) |
 
+적은 심각도는 그 규칙의 모든 알림에 적용됩니다. 기본 심각도가 둘로 나뉘는 규칙은 [규칙 문서의 설정 방법](LINTER_RULES.md#설정-방법) 을 보세요.
+
 ### 1.3 사용 가능한 규칙
 
-#### 1.3.1 `unused-variable` (미사용 변수)
-
-선언되었지만 사용되지 않은 변수를 탐지합니다.
-
-```ksj
-# 경고 발생
-정수 x = 10  # 'x'가 사용되지 않음
-```
-
-`_` 로 시작하는 변수(`_안씀`)는 알리지 않는다.
-
-**권장 설정**: `"warning"`
-
-#### 1.3.2 `dead-code` (도달 불가 코드)
-
-실행될 수 없는 코드를 탐지합니다.
-
-```ksj
-함수 예제() {
-    반환 10
-    출력("이 코드는 실행되지 않습니다")  # 경고: 도달 불가 코드
-}
-```
-
-**권장 설정**: `"warning"`
-
-#### 1.3.3 `no-self-comparison` (자기 비교)
-
-변수를 자기 자신과 비교하는 코드를 탐지합니다.
-
-```ksj
-정수 x = 5
-만약 (x == x) {  # 에러: 자기 자신과 비교
-    출력("항상 참입니다")
-}
-```
-
-`<`, `>` 는 늘 거짓이라 항상 알린다. `==`, `!=`, `<=`, `>=` 는 값이 NaN 이면 결과가 달라지므로, 실수가 될 수 없는 이름(`정수`·`문자열`·`논리` 로 선언했거나 정수·문자열·논리 리터럴만 대입한 이름)일 때만 알린다. 실수의 NaN 검사 `값 != 값` 은 알리지 않는다.
-
-**권장 설정**: `"error"`
-
-#### 1.3.4 `constant-condition` (상수 조건)
-
-항상 참 또는 거짓인 조건문을 탐지합니다.
-
-```ksj
-만약 (참) {  # 경고: 항상 참인 조건
-    출력("항상 실행됩니다")
-}
-```
-
-`반복 (참)` 은 본문에 그 반복을 끝내는 `중단` 이나 `반환` 이 있으면 알리지 않는다. 안쪽 반복문의 `중단` 은 바깥 반복을 끝내지 않지만 `반환` 은 끝낸다.
-
-**권장 설정**: `"warning"`
-
-#### 1.3.5 `empty-block` (빈 블록)
-
-비어있는 코드 블록을 탐지합니다.
-
-```ksj
-만약 (x > 0) {
-    # 경고: 빈 블록
-}
-```
-
-**권장 설정**: `"warning"`
-
-#### 1.3.6 `no-magic-number` (매직 넘버)
-
-의미 없는 숫자 리터럴을 탐지합니다.
-
-```ksj
-# 힌트 발생
-정수 넓이 = 너비 * 3.14159  # 3.14159는 상수로 정의하는 것이 좋습니다
-
-# 개선된 코드
-정수 파이 = 3.14159
-정수 넓이 = 너비 * 파이
-```
-
-**권장 설정**: `"hint"`
-
-#### 1.3.7 `no-shadowing` (변수 가리기)
-
-외부 스코프의 변수를 내부 스코프에서 다시 선언하는 것을 탐지합니다.
-
-```ksj
-정수 x = 10
-
-함수 예제() {
-    정수 x = 20  # 경고: 외부 변수 'x'를 가립니다
-}
-```
-
-**권장 설정**: `"warning"`
-
-#### 1.3.8 `no-unused-parameter` (미사용 매개변수)
-
-함수 매개변수가 사용되지 않는 경우를 탐지합니다.
-
-```ksj
-함수 더하기(a, b) {
-    반환 a  # 힌트: 매개변수 'b'가 사용되지 않습니다
-}
-```
-
-다른 함수와 모양을 맞추려고 둔 매개변수처럼 일부러 쓰지 않는 매개변수는 `_` 로 시작하게 쓴다(`함수 더하기(a, _b)`).
-
-**권장 설정**: `"hint"`
+규칙마다의 뜻과 예는 [규칙 문서](LINTER_RULES.md#규칙-설명) 에 있다.
 
 ### 1.4 고급 설정
 
@@ -259,6 +156,9 @@ kingsejong lint --config .ksjlint.json myfile.ksj
 - **설명**: 연산자 앞뒤에 공백 추가
 
 ```ksj
+정수 a = 1
+정수 b = 2
+
 # spaceAroundOperators: true
 정수 결과 = a + b
 
@@ -458,8 +358,8 @@ git add $(git diff --cached --name-only --diff-filter=ACM | grep '\.ksj$')
 ```bash
 # 1. 프로젝트 루트에 기본 설정 파일 생성
 cd your-project
-cp path/to/kingsejong-lang/.ksjlint.json .
-cp path/to/kingsejong-lang/.ksjfmt.json .
+cp path/to/kingsejong-lang/examples/.ksjlint.json .
+cp path/to/kingsejong-lang/examples/.ksjfmt.json .
 
 # 2. 전체 프로젝트 포맷팅
 find . -name "*.ksj" -exec kingsejong fmt {} \;
@@ -506,17 +406,7 @@ cat .ksjfmt.json | jq .
 
 ### 6.3 파일별 규칙 무시
 
-코드 내에서 주석으로 Linter 규칙을 비활성화할 수 있습니다 (향후 지원 예정):
-
-```ksj
-# ksjlint-disable-next-line no-magic-number
-정수 파이 = 3.14159
-
-# ksjlint-disable
-정수 x = 100
-정수 y = 200
-# ksjlint-enable
-```
+한 줄만 끄는 주석은 지원하지 않는다. 파일 하나에서만 규칙을 끄려면 그 규칙을 `"off"` 로 둔 설정 파일을 따로 만들어 `kingsejong lint --config <설정 파일> <파일>` 로 검사한다.
 
 ---
 
@@ -526,8 +416,3 @@ cat .ksjfmt.json | jq .
 - **Formatter 소스**: `src/formatter/`
 - **규칙 정의**: `src/linter/rules/`
 - **이슈 리포트**: [GitHub Issues](https://github.com/kingsejong-lang/kingsejong-lang/issues)
-
----
-
-**마지막 업데이트**: 2025-11-21
-**버전**: v0.5.0

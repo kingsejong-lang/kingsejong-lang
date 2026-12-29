@@ -1,0 +1,11 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: wrong-accept-silent
+--- ksj
+이름 = "가"
+목록 = []
+만약 (길이(이름) == 0) {
+    출력("둘다")
+}
+--- stdout

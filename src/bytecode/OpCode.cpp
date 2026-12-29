@@ -69,6 +69,8 @@ std::string opCodeToString(OpCode op) {
         case OpCode::TRY_PUSH:        return "TRY_PUSH";
         case OpCode::TRY_POP:         return "TRY_POP";
         case OpCode::THROW:           return "THROW";
+        case OpCode::BEGIN_FINALLY:   return "BEGIN_FINALLY";
+        case OpCode::LEAVE_FINALLY:   return "LEAVE_FINALLY";
         case OpCode::END_FINALLY:     return "END_FINALLY";
         case OpCode::AWAIT:           return "AWAIT";
         case OpCode::BUILD_PROMISE:   return "BUILD_PROMISE";

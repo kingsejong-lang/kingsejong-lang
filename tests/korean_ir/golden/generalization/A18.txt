@@ -1,0 +1,9 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: pass
+--- ksj
+_직전결과 = "3.5"을 실수로 변환한다
+출력(_직전결과)
+--- stdout
+3.5

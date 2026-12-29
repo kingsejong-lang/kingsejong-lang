@@ -1,0 +1,10 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: pass
+--- ksj
+문구 = "hello world"
+_직전결과 = 길이(문구)
+출력(_직전결과)
+--- stdout
+11

@@ -40,6 +40,21 @@ set(LIB_SOURCES
     src/runtime/Environment.cpp
     src/evaluator/Evaluator.cpp
     src/evaluator/Builtin.cpp
+    src/evaluator/builtins/BuiltinSupport.cpp
+    src/evaluator/builtins/IoBuiltins.cpp
+    src/evaluator/builtins/CoreBuiltins.cpp
+    src/evaluator/builtins/DictBuiltins.cpp
+    src/evaluator/builtins/StringBuiltins.cpp
+    src/evaluator/builtins/NumberBuiltins.cpp
+    src/evaluator/builtins/FileBuiltins.cpp
+    src/evaluator/builtins/JsonBuiltins.cpp
+    src/evaluator/builtins/TimeBuiltins.cpp
+    src/evaluator/builtins/RegexBuiltins.cpp
+    src/evaluator/builtins/CryptoBuiltins.cpp
+    src/evaluator/builtins/HttpBuiltins.cpp
+    src/evaluator/builtins/DbBuiltins.cpp
+    src/evaluator/builtins/AssertBuiltins.cpp
+    src/evaluator/builtins/SystemBuiltins.cpp
     src/runtime/EventLoop.cpp
     src/module/ModuleLoader.cpp
     src/repl/Repl.cpp

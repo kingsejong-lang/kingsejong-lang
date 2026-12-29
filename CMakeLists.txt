@@ -114,8 +114,16 @@ set(LIB_SOURCES
     src/korean_ir/DomainSchema.cpp
     src/korean_ir/InflectionNormalizer.cpp
     src/korean_ir/KoreanIRCompiler.cpp
+    src/korean_ir/SentenceCompiler.cpp
+    src/korean_ir/ClauseCompiler.cpp
+    src/korean_ir/ConditionCompiler.cpp
+    src/korean_ir/StructuralAmbiguity.cpp
+    src/korean_ir/LockEntry.cpp
+    src/korean_ir/ConstraintGuard.cpp
+    src/korean_ir/TextUtil.cpp
     src/korean_ir/SourceMap.cpp
     src/korean_ir/Disambiguator.cpp
+    src/korean_ir/TypoCorrector.cpp
     src/korean_ir/QualitativeRuntime.cpp
 )
 

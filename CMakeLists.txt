@@ -34,6 +34,13 @@ set(LIB_SOURCES
     src/ast/Node.cpp
     src/ast/Visitor.cpp
     src/parser/Parser.cpp
+    src/parser/ParserStatements.cpp
+    src/parser/ParserLoops.cpp
+    src/parser/ParserExpressions.cpp
+    src/parser/ParserJosa.cpp
+    src/parser/ParserFunctions.cpp
+    src/parser/ParserPatterns.cpp
+    src/parser/ParserClasses.cpp
     src/semantic/SemanticAnalyzer.cpp
     src/types/Type.cpp
     src/runtime/Value.cpp

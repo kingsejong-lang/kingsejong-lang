@@ -34,12 +34,42 @@ set(LIB_SOURCES
     src/ast/Node.cpp
     src/ast/Visitor.cpp
     src/parser/Parser.cpp
+    src/parser/ParserStatements.cpp
+    src/parser/ParserLoops.cpp
+    src/parser/ParserExpressions.cpp
+    src/parser/ParserJosa.cpp
+    src/parser/ParserFunctions.cpp
+    src/parser/ParserPatterns.cpp
+    src/parser/ParserClasses.cpp
     src/semantic/SemanticAnalyzer.cpp
     src/types/Type.cpp
     src/runtime/Value.cpp
+    src/runtime/ContainerText.cpp
+    src/runtime/ContainerStorage.cpp
     src/runtime/Environment.cpp
     src/evaluator/Evaluator.cpp
+    src/evaluator/EvaluatorCalls.cpp
+    src/evaluator/EvaluatorClasses.cpp
+    src/evaluator/EvaluatorStatements.cpp
+    src/evaluator/EvaluatorOperators.cpp
+    src/evaluator/EvaluatorArrayMethods.cpp
+    src/evaluator/EvaluatorPatterns.cpp
     src/evaluator/Builtin.cpp
+    src/evaluator/builtins/BuiltinSupport.cpp
+    src/evaluator/builtins/IoBuiltins.cpp
+    src/evaluator/builtins/CoreBuiltins.cpp
+    src/evaluator/builtins/DictBuiltins.cpp
+    src/evaluator/builtins/StringBuiltins.cpp
+    src/evaluator/builtins/NumberBuiltins.cpp
+    src/evaluator/builtins/FileBuiltins.cpp
+    src/evaluator/builtins/JsonBuiltins.cpp
+    src/evaluator/builtins/TimeBuiltins.cpp
+    src/evaluator/builtins/RegexBuiltins.cpp
+    src/evaluator/builtins/CryptoBuiltins.cpp
+    src/evaluator/builtins/HttpBuiltins.cpp
+    src/evaluator/builtins/DbBuiltins.cpp
+    src/evaluator/builtins/AssertBuiltins.cpp
+    src/evaluator/builtins/SystemBuiltins.cpp
     src/runtime/EventLoop.cpp
     src/module/ModuleLoader.cpp
     src/repl/Repl.cpp
@@ -65,6 +95,8 @@ set(LIB_SOURCES
     src/lsp/DiagnosticsProvider.cpp
     src/lsp/SymbolTable.cpp
     src/lsp/SymbolCollector.cpp
+    src/lsp/RenameStructure.cpp
+    src/lsp/RenamePlanner.cpp
     src/lsp/LspUtils.cpp
     src/linter/Linter.cpp
     src/linter/Rule.cpp
@@ -82,6 +114,7 @@ set(LIB_SOURCES
     src/linter/rules/ImportOrderRule.cpp
     src/linter/rules/JosaAgreementRule.cpp
     src/formatter/Formatter.cpp
+    src/formatter/CommentWeaver.cpp
     src/profiler/Profiler.cpp
     src/config/ConfigLoader.cpp
     src/morphology/Dictionary.cpp
@@ -93,8 +126,16 @@ set(LIB_SOURCES
     src/korean_ir/DomainSchema.cpp
     src/korean_ir/InflectionNormalizer.cpp
     src/korean_ir/KoreanIRCompiler.cpp
+    src/korean_ir/SentenceCompiler.cpp
+    src/korean_ir/ClauseCompiler.cpp
+    src/korean_ir/ConditionCompiler.cpp
+    src/korean_ir/StructuralAmbiguity.cpp
+    src/korean_ir/LockEntry.cpp
+    src/korean_ir/ConstraintGuard.cpp
+    src/korean_ir/TextUtil.cpp
     src/korean_ir/SourceMap.cpp
     src/korean_ir/Disambiguator.cpp
+    src/korean_ir/TypoCorrector.cpp
     src/korean_ir/QualitativeRuntime.cpp
 )
 
@@ -118,6 +159,24 @@ else()
     message(STATUS "SQLite3 not found: DB_* builtins disabled")
 endif()
 
+# 명령줄 코드 라이브러리. 실행 파일과 테스트만 링크한다.
+# LIB_SOURCES 에 넣으면 WASM 빌드에 명령줄 코드가 들어가므로 따로 둔다.
+add_library(kingsejong_cli STATIC
+    src/cli/CliOptions.cpp
+    src/cli/DebugCommand.cpp
+    src/cli/FileIO.cpp
+    src/cli/FormatCommand.cpp
+    src/cli/LintCommand.cpp
+    src/cli/LspCommand.cpp
+    src/cli/SchemaPath.cpp
+    src/cli/SourceRunner.cpp
+    src/cli/WorkflowCommand.cpp
+    src/cli/WorkflowLock.cpp
+    src/cli/WorkflowPolicy.cpp
+    src/cli/WorkflowQualitative.cpp
+)
+target_link_libraries(kingsejong_cli PUBLIC kingsejong_lib)
+
 # 실행 파일 소스
 set(SOURCES
     src/main.cpp
@@ -133,7 +192,7 @@ target_include_directories(kingsejong PRIVATE
 )
 
 # 라이브러리 링크
-target_link_libraries(kingsejong PRIVATE kingsejong_lib)
+target_link_libraries(kingsejong PRIVATE kingsejong_cli)
 
 # 플랫폼별 설정
 if(WIN32)
@@ -187,8 +246,6 @@ FetchContent_MakeAvailable(json)
 
 # 테스트 파일 수집
 file(GLOB_RECURSE TEST_SOURCES "tests/*.cpp")
-# manual_lexer_test.cpp 는 main 함수가 있으므로 제외
-list(FILTER TEST_SOURCES EXCLUDE REGEX "manual_lexer_test\\.cpp$")
 
 if(TEST_SOURCES)
     # 테스트 실행 파일 생성
@@ -197,7 +254,7 @@ if(TEST_SOURCES)
     # 테스트에 필요한 라이브러리 링크
     target_link_libraries(kingsejong_tests
         PRIVATE
-        kingsejong_lib
+        kingsejong_cli
         GTest::gtest_main
         GTest::gmock_main
     )
@@ -217,6 +274,17 @@ if(TEST_SOURCES)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         DISCOVERY_TIMEOUT 120
     )
+
+    # 포매터의 주석 자리 시험을 더 많은 토큰 경계에서 돌린다. 오래 걸려서 테스트 실행 파일을 그냥 돌릴 때는
+    # 일부만 본다. 필터에 맞는 시험이 없으면 googletest 는 성공으로 끝나므로 그 경우를 실패로 바꾼다.
+    add_test(
+        NAME fmt-comment-boundaries
+        COMMAND kingsejong_tests --gtest_filter=CommentPlacementTest.TokenBoundariesOfExamplesAndStdlib
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(fmt-comment-boundaries PROPERTIES
+        ENVIRONMENT "KSJ_FMT_ALL_BOUNDARIES=1"
+        FAIL_REGULAR_EXPRESSION "Running 0 tests")
 endif()
 
 # examples/*.ksj 를 실제 바이너리로 실행해 examples/expected/*.out 과 비교한다.
@@ -245,6 +313,19 @@ if(Python3_Interpreter_FOUND)
     )
     # 두 실행은 같은 작업 디렉터리에 예제가 만드는 파일(stdlib_io·json·os)을 공유하므로 동시에 돌리지 않는다.
     set_tests_properties(examples examples-vm PROPERTIES RESOURCE_LOCK examples-workdir)
+    # 작은 프로그램을 평가기와 --vm 으로 돌려 표준 출력, 표준 오류, 종료 코드를 통째로 비교한다.
+    # 지금 다른 프로그램에는 <이름>.known 이 있고, 차이를 고치면 그 파일을 지워야 통과한다.
+    add_test(
+        NAME parity
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_parity.py
+                --interpreter $<TARGET_FILE:kingsejong> --programs ${CMAKE_SOURCE_DIR}/tests/parity/programs -v
+    )
+    # 비교 실행기의 판정을 가짜 실행기로 확인한다. -B 는 소스 폴더에 __pycache__ 를 남기지 않게 한다
+    add_test(
+        NAME parity-selftest
+        COMMAND ${Python3_EXECUTABLE} -B -m unittest test_run_parity
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/tests/parity
+    )
     add_test(
         NAME korean-ir-phase1
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/korean_ir/verify_phase1.py
@@ -269,6 +350,45 @@ if(Python3_Interpreter_FOUND)
                 --interpreter $<TARGET_FILE:kingsejong> --gate ALL
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
+    # 하향·실행 결과가 골든 파일과 같은지 본다. 결과를 바꿨으면 --update 로 갱신해 차이를 함께 커밋한다.
+    add_test(
+        NAME korean-ir-golden
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/korean_ir/verify_golden.py
+                --interpreter $<TARGET_FILE:kingsejong>
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    # stdlib 모듈마다 있는 시험(tests/stdlib/modules)을 평가기와 VM 으로 돌리고, 시험이 부르지 않는 함수를 찾는다
+    set(STDLIB_MODULES_SKIP_ARGS)
+    if(NOT SQLite3_FOUND)
+        set(STDLIB_MODULES_SKIP_ARGS --skip db)
+    endif()
+    add_test(
+        NAME stdlib-modules
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/stdlib/run_module_tests.py
+                --binary $<TARGET_FILE:kingsejong> ${STDLIB_MODULES_SKIP_ARGS}
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    # 성능 비교 도구(benchmarks/regression_test.py)를 가짜 실행 파일로 검사한다. CPU 시간을 재므로
+    # 다른 테스트와 함께 돌리지 않는다. Windows 에는 도구가 쓰는 os.wait4 가 없다.
+    if(NOT WIN32)
+        add_test(
+            NAME perf-gate
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/cli/perf_gate_test.py
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        )
+        set_tests_properties(perf-gate PROPERTIES RUN_SERIAL TRUE)
+    endif()
+    # 외부 의존성을 더하거나 버전을 올리면서 THIRD_PARTY_NOTICES.md 를 고치지 않으면 실패한다
+    add_test(
+        NAME third-party-notices
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_third_party.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
+        NAME third-party-scripts
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/cli/third_party_test.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
     # CLI·LSP·디버거·REPL 실행 파일의 프로세스 경계 종단 테스트.
     foreach(_suite cli lsp debugger repl)
         add_test(
@@ -281,6 +401,17 @@ if(Python3_Interpreter_FOUND)
             TIMEOUT 120
         )
     endforeach()
+    add_test(
+        NAME cli-process-exit
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/cli/process_exit.py
+                $<TARGET_FILE:kingsejong>
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
+        NAME builtin-test-coverage
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/cli/builtin_test_coverage.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
 endif()
 
 # 스크립트 이름 뒤의 인자와 -- 뒤의 인자가 명령줄_인자() 로 넘어가는지 실제 바이너리로 본다
@@ -361,6 +492,47 @@ add_test(
     COMMAND $<TARGET_FILE:kingsejong> --vm tests/stdlib/libc_rest_test.ksj
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+# SQLite 가 없는 빌드에는 DB_* 내장 함수가 없어 stdlib/db 를 돌릴 수 없다
+if(SQLite3_FOUND)
+    add_test(
+        NAME stdlib-db
+        COMMAND $<TARGET_FILE:kingsejong> tests/stdlib/db_test.ksj
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
+        NAME stdlib-db-vm
+        COMMAND $<TARGET_FILE:kingsejong> --vm tests/stdlib/db_test.ksj
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+endif()
+
+# 딕셔너리·assert·HTTP 내장 함수 계약 시험 (외부 서버 없이 실행)
+add_test(
+    NAME builtin-contract
+    COMMAND $<TARGET_FILE:kingsejong> tests/stdlib/builtin_contract_test.ksj
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+add_test(
+    NAME builtin-contract-vm
+    COMMAND $<TARGET_FILE:kingsejong> --vm tests/stdlib/builtin_contract_test.ksj
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+)
+set_tests_properties(builtin-contract builtin-contract-vm PROPERTIES PASS_REGULAR_EXPRESSION "^ok")
+
+# SQLite 가 있는 빌드에서만 메모리 DB 수명 주기 시험을 등록한다
+if(SQLite3_FOUND)
+    add_test(
+        NAME db-lifecycle
+        COMMAND $<TARGET_FILE:kingsejong> tests/stdlib/db_lifecycle_test.ksj
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
+        NAME db-lifecycle-vm
+        COMMAND $<TARGET_FILE:kingsejong> --vm tests/stdlib/db_lifecycle_test.ksj
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(db-lifecycle db-lifecycle-vm PROPERTIES PASS_REGULAR_EXPRESSION "^ok")
+endif()
 
 # 설치 규칙
 # 설치된 바이너리가 stdlib 를 찾을 수 있게 위치를 컴파일 시점에 알려 준다

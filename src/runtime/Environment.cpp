@@ -6,6 +6,7 @@
  */
 
 #include "runtime/Environment.h"
+#include "runtime/ContainerStorage.h"
 #include "../error/Error.h"
 #include <unordered_map>
 #include <unordered_set>
@@ -36,6 +37,12 @@ Environment::Environment(std::shared_ptr<Environment> outer)
 Environment::~Environment()
 {
     --liveCount_;
+    DeferredRelease release;
+    for (auto& [name, value] : store_)
+    {
+        release.take(value);
+    }
+    release.take(outer_);
 }
 
 // ============================================================================

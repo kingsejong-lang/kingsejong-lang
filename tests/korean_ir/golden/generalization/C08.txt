@@ -1,0 +1,12 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: pass
+--- ksj
+번호가 1부터 3까지 {
+    출력(번호)
+}
+--- stdout
+1
+2
+3

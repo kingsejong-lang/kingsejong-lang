@@ -1,0 +1,6 @@
+outcome: QUALITATIVE_EFFECT
+run: skip
+vm: skip
+--- ksj
+--- stdout
+skip

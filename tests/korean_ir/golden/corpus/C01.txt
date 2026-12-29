@@ -1,0 +1,10 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+함수 평균_구하기(목록) {
+    _직전결과 = 합계(목록)
+    _직전결과 = 나누기(_직전결과, 개수)
+    반환 _직전결과
+}
+--- stdout

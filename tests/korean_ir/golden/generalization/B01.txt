@@ -1,0 +1,10 @@
+outcome: COMPILED
+run: ok
+vm: same
+status: pass
+--- ksj
+파일_쓰기("memo.txt", "안녕")
+_직전결과 = 파일_읽기("memo.txt")
+출력(_직전결과)
+--- stdout
+안녕

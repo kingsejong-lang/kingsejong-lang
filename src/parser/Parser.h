@@ -145,6 +145,7 @@ private:
     Token peekPeekToken_;       ///< LL(2) lookahead: 2칸 앞 토큰
     Token peekPeekPeekToken_;   ///< LL(3) lookahead: 3칸 앞 토큰
     Token peekPeekPeekPeekToken_; ///< LL(4) lookahead: 4칸 앞 토큰
+    int braceDepth_ = 0;        ///< curToken_ 직전까지 지나온 중괄호 깊이
     std::vector<std::string> errors_;
     std::vector<ParseError> errorDetails_;
 
@@ -258,6 +259,7 @@ private:
     std::unique_ptr<Pattern> parseBindingPattern();
     std::unique_ptr<Pattern> parseArrayPattern();
     MatchCase parseMatchCase();
+    void skipToClosingBrace(int targetDepth);
 
     // 헬퍼 함수들
     std::vector<std::unique_ptr<Expression>> parseExpressionList(TokenType endToken);

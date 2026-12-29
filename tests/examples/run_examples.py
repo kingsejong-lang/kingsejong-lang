@@ -2,9 +2,11 @@
 """examples/*.ksj 를 실제 인터프리터로 실행해 기대 출력과 비교한다.
 
 문서와 예제가 코드보다 앞서 "완료"를 말하는 일을 막는 가장 싼 장치다. 예제마다
-examples/expected/<이름>.out 이 있어야 하고, 출력이 다르면 실패한다. 네트워크·시간·
-난수처럼 결정적이지 않은 예제는 examples/expected/SKIP 에 "<파일명> <이유>" 로 적으면
-종료 코드만 확인한다.
+examples/expected/<이름>.out 이 있어야 하고, 출력이 다르면 실패한다. 시간·난수처럼
+결정적이지 않은 예제는 examples/expected/SKIP 에 "<파일명> <이유>" 로 적으면 종료
+코드만 확인한다. 외부 서버가 필요한 예제는 examples/expected/ONLINE 에 적으면 기본
+실행에서는 `kingsejong lint` 로 구문만 확인하고, `--online` 을 줄 때만 실행해 종료
+코드를 확인한다.
 
     python3 tests/examples/run_examples.py --interpreter build/bin/kingsejong
     python3 tests/examples/run_examples.py --interpreter build/bin/kingsejong --update   # 기대 출력 다시 생성
@@ -17,6 +19,13 @@ import argparse
 import subprocess
 import sys
 from pathlib import Path
+
+
+def configure_utf8_streams() -> None:
+    """Windows 등 기본 인코딩이 UTF-8 이 아닌 환경에서도 한글 출력이 깨지지 않게 한다."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 def load_list(path: Path) -> dict[str, str]:
@@ -40,7 +49,16 @@ def run_one(interpreter: Path, flags: list[str], example: Path, timeout: float) 
     return proc.returncode, proc.stdout, proc.stderr
 
 
+def run_lint(interpreter: Path, example: Path, timeout: float) -> tuple[int, str, str]:
+    proc = subprocess.run(
+        [str(interpreter), "lint", str(example)],
+        capture_output=True, text=True, timeout=timeout, encoding="utf-8", errors="replace",
+    )
+    return proc.returncode, proc.stdout, proc.stderr
+
+
 def main() -> int:
+    configure_utf8_streams()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--interpreter", required=True, type=Path)
     ap.add_argument("--examples-dir", type=Path, default=Path("examples"))
@@ -53,6 +71,8 @@ def main() -> int:
                     help="기대 실패 목록 파일 (기본 <expected-dir>/KNOWN_FAILURES)")
     ap.add_argument("--exclude", action="append", default=[],
                     help="이 빌드에서 돌릴 수 없는 예제 파일 이름 (예: SQLite 없는 빌드의 stdlib_db.ksj)")
+    ap.add_argument("--online", action="store_true",
+                    help="ONLINE 목록의 예제도 실제로 실행해 종료 코드를 확인한다")
     args = ap.parse_args()
 
     if not args.interpreter.is_file():
@@ -60,6 +80,7 @@ def main() -> int:
         return 2
 
     skip = load_list(args.expected_dir / "SKIP")
+    online = load_list(args.expected_dir / "ONLINE")
     # 아직 언어가 지원하지 않는 구문을 쓰는 예제. 실패해야 정상이고, 통과하기 시작하면 목록에서 빼라고 알린다.
     known_failures = load_list(args.known_failures or (args.expected_dir / "KNOWN_FAILURES"))
     args.expected_dir.mkdir(parents=True, exist_ok=True)
@@ -74,6 +95,22 @@ def main() -> int:
         name = example.name
         if name in args.exclude:
             print(f"EXCLUDED {name} (이 빌드에서는 돌리지 않는다)")
+            continue
+        if name in online and not args.online:
+            try:
+                code, out, err = run_lint(args.interpreter, example, args.timeout)
+            except subprocess.TimeoutExpired:
+                failures.append(f"{name}: 구문 확인 실패 (시간 초과 {args.timeout}s)")
+                continue
+            if code != 0:
+                detail = (err.strip() or out.strip())[-600:]
+                msg = f"{name}: 구문 확인 실패"
+                if detail:
+                    msg += f"\n{detail}"
+                failures.append(msg)
+                continue
+            print(f"ONLINE {name} ({online[name]}; 구문만 확인)")
+            passed += 1
             continue
         expected_path = args.expected_dir / (example.stem + ".out")
         try:
@@ -94,6 +131,11 @@ def main() -> int:
 
         if code != 0:
             failures.append(f"{name}: 종료 코드 {code}\n{err.strip()[-600:]}")
+            continue
+
+        if name in online:
+            print(f"ONLINE {name} ({online[name]}; 종료 코드만 확인)")
+            passed += 1
             continue
 
         if name in skip:

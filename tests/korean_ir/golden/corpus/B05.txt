@@ -1,0 +1,6 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+_직전결과 = 나누기(합, 개수)
+--- stdout

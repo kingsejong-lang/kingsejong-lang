@@ -1,0 +1,10 @@
+outcome: COMPILED
+run: skip
+vm: skip
+--- ksj
+점수 = -5점
+만약 (점수 < 0) {
+    던지다 "제약 위반: 점수가 0 미만이면 안 된다"
+}
+--- stdout
+skip

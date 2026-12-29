@@ -1,0 +1,8 @@
+outcome: COMPILED
+run: fail
+vm: same
+--- ksj
+동안 (잔액 > 0) {
+    _직전결과 = 검증(주문)
+}
+--- stdout

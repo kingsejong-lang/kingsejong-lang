@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vitepress dev",
-    "build": "vitepress build",
+    "build": "vitepress build && node ../scripts/third-party-licenses.mjs . .vitepress/dist/THIRD_PARTY_LICENSES.txt --roots \"vitepress!,vue,@vueuse/core,@vueuse/integrations,@vue/devtools-api,@docsearch/css,focus-trap,mark.js,minisearch\" --notices ../THIRD_PARTY_NOTICES.md",
     "preview": "vitepress preview"
   },
   "engines": {

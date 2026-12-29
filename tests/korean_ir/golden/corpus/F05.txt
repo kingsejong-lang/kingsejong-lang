@@ -1,0 +1,8 @@
+outcome: COMPILED
+run: ok
+vm: same
+--- ksj
+x = 10 + 20
+출력(x)
+--- stdout
+30

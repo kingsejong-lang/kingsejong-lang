@@ -10,6 +10,7 @@
  * JSON-RPC 2.0을 통해 클라이언트와 통신합니다.
  */
 
+#include <map>
 #include <string>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -430,13 +431,14 @@ private:
      *   }
      * }
      *
-     * 심볼의 정의와 모든 참조를 새 이름으로 변경
+     * 커서의 이름과 같은 변수일 수 있는 자리를 모두 새 이름으로 변경한다. 프로그램의 뜻이
+     * 그대로라고 확신할 수 없으면(planRename 참고) 고치지 않고 이유를 담은 RequestFailed 오류로 답한다.
+     * newName 이 비어 있거나 커서 위치에 바꿀 이름이 없으면 null 을 돌려준다.
      *
      * Preconditions:
      * - getDocument(uri) != nullptr
-     * - newName이 비어있지 않음
      *
-     * Complexity: O(n) where n = number of references
+     * Complexity: O(n) where n = document size
      */
     nlohmann::json handleTextDocumentRename(const nlohmann::json& params);
 
@@ -491,8 +493,14 @@ private:
     /// 진단 제공자
     DiagnosticsProvider diagnosticsProvider_;
 
-    /// 심볼 테이블 (정의 이동, 참조 찾기 등)
-    SymbolTable symbolTable_;
+    /// 열린 문서마다 하나씩 두는 심볼 표 (URI -> 심볼 표). 정의 이동, 참조 찾기 등에 쓴다
+    std::map<std::string, SymbolTable> symbols_;
+
+    /// 문서의 심볼 표. 열린 문서가 아니면 빈 표
+    const SymbolTable& symbolsOf(const std::string& uri) const;
+
+    /// 문서의 심볼 표를 새로 만들어 통째로 바꾼다
+    void indexDocument(const std::string& uri, const std::string& text);
 
     /// 초기화 상태
     bool initialized_ = false;

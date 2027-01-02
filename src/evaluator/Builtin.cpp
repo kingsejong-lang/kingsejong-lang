@@ -1598,15 +1598,23 @@ static Value builtin_디렉토리_생성(const std::vector<Value>& args)
 
     std::string dirpath = args[0].asString();
     // 보안 검사
-    if (!security::SecurityManager::checkFileAccess(dirpath, security::FileOperation::WRITE)) {
+    const auto checkedPath = security::SecurityManager::normalizePath(dirpath);
+    if (!checkedPath || !security::SecurityManager::checkFileAccess(dirpath, security::FileOperation::WRITE)) {
         throw std::runtime_error("디렉토리 생성 권한이 거부되었습니다: " + dirpath);
     }
 
-    if (!std::filesystem::create_directories(dirpath)) {
-        // create_directories는 이미 존재하면 false 반환
-        if (!std::filesystem::exists(dirpath)) {
-            throw std::runtime_error("디렉토리를 생성할 수 없습니다: " + dirpath);
-        }
+#if defined(_WIN32)
+    // normalizePath 가 스트림을 떼므로, 스트림이 든 경로를 그대로 만들면 본체 이름의 폴더가 생긴다
+    if (security::SecurityManager::stripWindowsStreams(dirpath) != dirpath) {
+        throw std::runtime_error("디렉토리를 생성할 수 없습니다: " + dirpath + " (스트림 경로에는 디렉토리를 생성할 수 없습니다)");
+    }
+#endif
+
+    // 받은 경로를 그대로 만들면 a/../b 의 a 처럼 검사하지 않은 폴더도 생기므로 검사한 경로를 만든다
+    std::error_code ec;
+    if (!std::filesystem::create_directories(*checkedPath, ec) && ec) {
+        // create_directories는 이미 존재하면 오류 없이 false 반환
+        throw std::runtime_error("디렉토리를 생성할 수 없습니다: " + dirpath + " (" + ec.message() + ")");
     }
 
     return Value::createNull();
@@ -3028,9 +3036,26 @@ static Value builtin_DB_열기(const std::vector<Value>& args)
     if (!security::SecurityManager::checkFileAccess(path, security::FileOperation::WRITE)) {
         throw std::runtime_error("데이터베이스 열기 권한이 거부되었습니다: " + path);
     }
+
+    // SQLite 는 file: 로 시작하는 이름을 URI 로 읽고 .. 을 스스로 지워, 검사한 것과 다른 파일을 열 수 있다.
+    // 제한이 있으면 검사한 경로를 연다. 그 경로에는 .. 도 링크도 없어 SQLite 와 운영체제가 같은 파일로 읽는다
+    std::string checkedPath = path;
+    if (security::SecurityManager::hasRestrictions() && path != ":memory:") {
+        const auto normalized = security::SecurityManager::normalizePath(path);
+        if (!normalized) {
+            throw std::runtime_error("데이터베이스 열기 권한이 거부되었습니다: " + path);
+        }
+#if defined(_WIN32)
+        // normalizePath 가 스트림을 떼므로, 그대로 넘기면 스트림 대신 본체 파일을 열게 된다
+        if (security::SecurityManager::stripWindowsStreams(path) != path) {
+            throw std::runtime_error("데이터베이스를 열 수 없습니다: " + path);
+        }
+#endif
+        checkedPath = *normalized;
+    }
     sqlite3* db = nullptr;
 
-    int rc = sqlite3_open(path.c_str(), &db);
+    int rc = sqlite3_open(checkedPath.c_str(), &db);
     if (rc != SQLITE_OK) {
         std::string error = "데이터베이스를 열 수 없습니다: " + std::string(sqlite3_errmsg(db));
         sqlite3_close(db);
@@ -3776,6 +3801,14 @@ static Value builtin_파일_이동(const std::vector<Value>& args)
         throw std::runtime_error("파일 삭제 권한이 거부되었습니다: " + from);
     }
     if (!security::SecurityManager::checkFileAccess(to, security::FileOperation::WRITE)) {
+        throw std::runtime_error("파일 쓰기 권한이 거부되었습니다: " + to);
+    }
+    // 도착 자리에 있던 파일이나 링크는 없어지므로 삭제 권한도 확인한다. 끝의 / 는 링크를 따라가게 하므로 떼고 본다
+    const std::filesystem::path dest(to);
+    std::error_code ec;
+    if (std::filesystem::symlink_status(dest.has_filename() ? dest : dest.parent_path(), ec).type() !=
+            std::filesystem::file_type::not_found &&
+        !security::SecurityManager::checkFileAccess(to, security::FileOperation::DELETE)) {
         throw std::runtime_error("파일 쓰기 권한이 거부되었습니다: " + to);
     }
 

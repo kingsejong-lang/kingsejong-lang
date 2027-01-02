@@ -1,0 +1,44 @@
+diff --git a/src/security/SecurityManager.cpp b/src/security/SecurityManager.cpp
+index 68ad5cd..d36a62d 100644
+--- a/src/security/SecurityManager.cpp
++++ b/src/security/SecurityManager.cpp
+@@ -105,35 +105,16 @@ bool isLinkStatus(const fs::file_status& status)
+ std::optional<fs::path> prepareWindowsPath(const std::string& rawPath)
+ {
+     fs::path p(rawPath);
+-    if (SecurityManager::isWindowsVerbatimPath(rawPath))
++    if (p.is_relative())
+     {
+-        p = fs::path(SecurityManager::stripWindowsStreams(p.lexically_normal().string()));
+-        return p.empty() ? std::nullopt : std::optional<fs::path>(p);
++        p = fs::current_path() / p;
+     }
+-
+-    p = fs::absolute(p);
+-    const std::string before = p.string();
+-    const std::string stripped = SecurityManager::stripWindowsStreams(before);
++    const std::string stripped = SecurityManager::stripWindowsStreams(p.lexically_normal().string());
+     if (stripped.empty())
+     {
+         return std::nullopt;
+     }
+-    p = (stripped != before) ? fs::absolute(fs::path(stripped)) : fs::path(stripped);
+-
+-    // 중간 폴더의 끝 점·공백(out/missing /a 등)도 각 접두사를 GetFullPathNameW 에 통과시켜 맞춘다
+-    if (SecurityManager::hasWindowsDriveRoot(p.generic_string()))
+-    {
+-        fs::path rebuilt = p.root_path();
+-        for (const fs::path& part : p.relative_path())
+-        {
+-            if (!part.empty())
+-            {
+-                rebuilt = fs::absolute(rebuilt / part);
+-            }
+-        }
+-        p = rebuilt;
+-    }
+-    return p.empty() ? std::nullopt : std::optional<fs::path>(p);
++    return fs::path(stripped);
+ }
+ 
+ /**

@@ -1,0 +1,13 @@
+diff --git a/src/security/SecurityManager.cpp b/src/security/SecurityManager.cpp
+index 68ad5cd..e14c955 100644
+--- a/src/security/SecurityManager.cpp
++++ b/src/security/SecurityManager.cpp
+@@ -270,7 +270,7 @@ std::optional<fs::path> resolveLinks(fs::path path)
+                 return std::nullopt;
+             }
+ #if defined(_WIN32)
+-            target = fs::path(SecurityManager::translateNtObjectPrefix(target.string()));
++            // MUTANT: NT object prefix translation disabled
+ #endif
+             path = real / target;
+             names.erase(names.begin());

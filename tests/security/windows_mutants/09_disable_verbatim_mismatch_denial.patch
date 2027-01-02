@@ -1,0 +1,116 @@
+diff --git a/src/security/SecurityManager.cpp b/src/security/SecurityManager.cpp
+--- a/src/security/SecurityManager.cpp
++++ b/src/security/SecurityManager.cpp
+@@ -449,108 +449,10 @@
+  */
+ bool hasWindowsPathAmbiguity(const std::string& rawPath, bool treatAsVerbatim)
+ {
+-    try
+-    {
+-        if (rawPath.empty())
+-        {
+-            return true;
+-        }
+-
+-        const bool verbatim = treatAsVerbatim || SecurityManager::isWindowsVerbatimPath(rawPath);
+-        std::string wholeView;
+-        std::string unprefixedView;
+-        fs::path perComponentBase;
+-
+-        if (verbatim)
+-        {
+-            std::string verbatimPath = rawPath;
+-            if (!SecurityManager::isWindowsVerbatimPath(verbatimPath))
+-            {
+-                for (char& ch : verbatimPath)
+-                {
+-                    if (ch == '/')
+-                    {
+-                        ch = '\\';
+-                    }
+-                }
+-                verbatimPath = "\\\\?\\" + verbatimPath;
+-            }
+-            if (SecurityManager::hasVerbatimUnnormalizedSyntax(verbatimPath))
+-            {
+-                return true;
+-            }
+-            wholeView = SecurityManager::stripWindowsStreams(verbatimPath);
+-            const std::string_view rest = std::string_view(verbatimPath).substr(4);
+-            if (rest.size() >= 3 && isAsciiAlpha(rest[0]) && rest[1] == ':' && rest[2] == '\\')
+-            {
+-                unprefixedView =
+-                    SecurityManager::stripWindowsStreams(fs::absolute(fs::path(std::string(rest))).generic_string());
+-                if (unprefixedView.empty())
+-                {
+-                    return true;
+-                }
+-                perComponentBase = fs::path(unprefixedView);
+-            }
+-            else
+-            {
+-                // 드라이브가 없는 \\?\Volume{…}·\\?\UNC·\\?\GLOBALROOT 는 위 verbatim 구문 검사로 정리된다
+-                return false;
+-            }
+-        }
+-        else
+-        {
+-            const fs::path wholeAbs = fs::absolute(fs::path(rawPath));
+-            wholeView = SecurityManager::stripWindowsStreams(wholeAbs.generic_string());
+-            if (wholeView.empty())
+-            {
+-                return true;
+-            }
+-
+-            std::string unprefixedCandidate;
+-            if (hasDriveDevicePrefix(rawPath))
+-            {
+-                unprefixedCandidate = rawPath.substr(4);
+-            }
+-            else if (hasDriveDevicePrefix(wholeView))
+-            {
+-                unprefixedCandidate = wholeView.substr(4);
+-            }
+-
+-            if (!unprefixedCandidate.empty())
+-            {
+-                unprefixedView = SecurityManager::stripWindowsStreams(
+-                    fs::absolute(fs::path(unprefixedCandidate)).generic_string());
+-                if (unprefixedView.empty())
+-                {
+-                    return true;
+-                }
+-                perComponentBase = fs::path(unprefixedView);
+-            }
+-            else if (wholeView.starts_with("//?/"))
+-            {
+-                // //?/Volume{…} 처럼 fs::absolute 가 \\?\ 로 바꾼 비드라이브 경로는 verbatim 구문으로 확인한다
+-                return SecurityManager::hasVerbatimUnnormalizedSyntax(wholeAbs.string());
+-            }
+-            else
+-            {
+-                perComponentBase = fs::path(wholeView);
+-            }
+-        }
+-
+-        fs::path rebuilt = perComponentBase.root_path();
+-        for (const fs::path& part : perComponentBase.relative_path())
+-        {
+-            if (!part.empty())
+-            {
+-                rebuilt = fs::absolute(rebuilt / part);
+-            }
+-        }
+-        return !SecurityManager::windowsPathInterpretationsAgree(wholeView, rebuilt.generic_string(), unprefixedView);
+-    }
+-    catch (...)
+-    {
+-        return true;
+-    }
++    // MUTANT: unified Windows path ambiguity denial disabled
++    static_cast<void>(rawPath);
++    static_cast<void>(treatAsVerbatim);
++    return false;
+ }
+ #endif
+ #endif

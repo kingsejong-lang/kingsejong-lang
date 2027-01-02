@@ -1,6 +1,6 @@
 # KingSejong 표준 라이브러리 레퍼런스
 
-> 기준 버전: v0.9.1 (`kingsejong --version`)
+> 기준 버전: v0.9.2 (`kingsejong --version`)
 > 함수 목록은 `src/evaluator/` 의 `registerBuiltin` 등록과 `stdlib/*.ksj` 의 정의에서 뽑았고, 표의 예제 결과는 해당 버전 인터프리터로 실행해 확인한 값이다.
 
 ---

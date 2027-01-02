@@ -16,6 +16,7 @@
 | [v0.8.0](https://github.com/kingsejong-lang/kingsejong-lang/releases/tag/v0.8.0) | 2026-11-06 | 문자열 인덱스, 비트 연산자, `각각에 대해`, KingSejong 코드로 쓴 표준 라이브러리 모듈 8개 | [v0.7 → v0.8](./MIGRATION_v0.8.md) |
 | [v0.9.0](https://github.com/kingsejong-lang/kingsejong-lang/releases/tag/v0.9.0) | 2026-12-07 | 한국어 마크다운 절차문을 실행하는 `kingsejong workflow`, `fmt --fix`, 플레이그라운드의 `.md` 실행. 남은 일은 [작업 플랜](./WORK_PLAN.md) 에 있다 | 필요 없음 |
 | [v0.9.1](https://github.com/kingsejong-lang/kingsejong-lang/releases/tag/v0.9.1) | 2026-12-08 | WASM 의 예외 처리와 경로 정규화 수정, WASM E2E 검사 | 필요 없음 |
+| [v0.9.2](https://github.com/kingsejong-lang/kingsejong-lang/releases/tag/v0.9.2) | 2027-01-02 | 파일 접근 경로 정규화 및 접근 제어 보안 수정, 배포물 제3자 라이선스 고지 | 필요 없음 |
 
 ---
 

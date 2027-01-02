@@ -1,0 +1,58 @@
+diff --git a/src/main.cpp b/src/main.cpp
+index ed5bd64..4d2f677 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -1091,6 +1091,24 @@ void applyWorkflowConstraints(const std::vector<kingsejong::korean_ir::WorkflowC
+     using kingsejong::security::NetworkSecurityManager;
+     using kingsejong::security::SecurityManager;
+ 
++    const auto setAllReadOnly = []() {
++        std::error_code ec;
++        const auto cwd = std::filesystem::current_path(ec);
++        if (!ec)
++        {
++            const std::string rootStr = cwd.root_path().string();
++            if (!rootStr.empty())
++            {
++                SecurityManager::setReadOnly(rootStr);
++            }
++            SecurityManager::setReadOnly(cwd.string());
++        }
++        else
++        {
++            SecurityManager::setReadOnly("/");
++        }
++    };
++
+     for (const auto& c : constraints)
+     {
+         if (c.kind == "deny_file_write")
+@@ -1101,8 +1119,7 @@ void applyWorkflowConstraints(const std::vector<kingsejong::korean_ir::WorkflowC
+             }
+             else
+             {
+-                // 드라이브와 네트워크 경로를 가리지 않도록 전체 읽기 전용 상태로 둔다
+-                SecurityManager::setAllReadOnly();
++                setAllReadOnly();
+             }
+         }
+         else if (c.kind == "deny_file_delete")
+@@ -1113,7 +1130,7 @@ void applyWorkflowConstraints(const std::vector<kingsejong::korean_ir::WorkflowC
+             }
+             else
+             {
+-                SecurityManager::setAllReadOnly();
++                setAllReadOnly();
+             }
+         }
+         else if (c.kind == "deny_file_path")
+@@ -1124,8 +1141,7 @@ void applyWorkflowConstraints(const std::vector<kingsejong::korean_ir::WorkflowC
+             }
+             else
+             {
+-                // 드라이브와 네트워크 경로를 가리지 않도록 전체 차단 상태로 둔다
+-                SecurityManager::blockAllPaths();
++                SecurityManager::blockPath("/");
+             }
+         }
+         else if (c.kind == "deny_network")

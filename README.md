@@ -7,7 +7,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![C++23](https://img.shields.io/badge/C++-23-blue.svg)](https://en.cppreference.com/w/cpp/23)
 [![CI](https://github.com/kingsejong-lang/kingsejong-lang/workflows/CI/badge.svg)](https://github.com/kingsejong-lang/kingsejong-lang/actions)
-[![Version](https://img.shields.io/badge/version-v0.9.1-blue)](https://github.com/kingsejong-lang/kingsejong-lang/releases)
+[![Version](https://img.shields.io/badge/version-v0.9.2-blue)](https://github.com/kingsejong-lang/kingsejong-lang/releases)
 [![VS Code](https://img.shields.io/badge/VS%20Code-Extension-blue)](vscode-extension/)
 
 [빠른 시작](#빠른-시작) |
@@ -39,7 +39,7 @@
 - **함수형 프로그래밍**: filter, map, reduce 지원
 - **표준 라이브러리**: 250개 함수 (14개 모듈 - math, string, array, json, http, db, crypto 등)
 - **개발 도구**: Linter (13개 규칙, `kingsejong lint`), Formatter (`kingsejong fmt`), Debugger (`--debug`), LSP (`--lsp`) + VS Code Extension
-- **보안 모드**: `--sandbox`, `--untrusted`, `--allow-path` 로 파일·네트워크 접근 제한
+- **보안 모드**: `--sandbox`, `--untrusted`, `--allow-path` 로 파일·네트워크 접근을 제한한다(실수를 막는 장치이며, 신뢰할 수 없는 코드를 완전히 격리하지 못하므로 OS 수준 격리와 함께 사용한다. 자세한 내용은 [SECURITY.md](SECURITY.md) 참조).
 - **바이트코드 VM**: `kingsejong --vm 파일.ksj` 로 같은 프로그램을 바이트코드로 컴파일해 실행한다. 값의 의미와 변수 모델을 평가기와 공유해 모든 예제가 같은 결과를 내며(ctest `examples-vm`), 함수 호출이 많은 코드에서 평가기보다 빠르다. 기본 실행기는 여전히 평가기다.
 - **한국어 절차문 워크플로우 (v0.9.0)**: `kingsejong workflow` 로 마크다운(`.md`) 문서의 절차 게이트를 결정적 KingSejong 코드(`.ksj`)로 하향해 평가기/`--vm` 에서 실행하고, `kingsejong fmt --fix` 오타 교정 및 `ksj.lock` 검증을 지원한다.
 - **웹 플레이그라운드 (WASM)**: [온라인 플레이그라운드](https://kingsejong-lang.github.io/kingsejong-lang/) 에서 `.ksj` 코드와 `.md` 워크플로우를 브라우저 샌드박스 모드로 실행·변환 미리보기(평가기/VM 전환)할 수 있다.

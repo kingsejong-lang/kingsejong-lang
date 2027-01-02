@@ -109,35 +109,35 @@ public:
     /**
      * @brief 정규화된 Windows 경로의 루트가 로컬 드라이브(`X:/`) 모양인지 판별한다
      * @param normalizedPath 구분자를 `/` 로 통일하고 링크를 푼 경로
-     * @return `X:/` 모양으로 시작하면 true (UNC, `\\.\`, `\\?\UNC\`, 볼륨 GUID, `GLOBALROOT` 등은 false)
+     * @return `X:/` 모양으로 시작하면 true (UNC, \\\\.\\, \\\\?\\UNC\\, 볼륨 GUID, GLOBALROOT 등은 false)
      */
     static bool hasWindowsDriveRoot(std::string_view normalizedPath);
 
     /**
-     * @brief Win32 파일 API 가 끝 점·공백 정규화를 건너뛰는 verbatim 접두(`\\?\`) 경로인지 판별한다
+     * @brief Win32 파일 API 가 끝 점·공백 정규화를 건너뛰는 verbatim 접두(\\\\?\\) 경로인지 판별한다
      * @param path 원본 경로 문자열
-     * @return 정확히 `\\?\` 로 시작하면 true
+     * @return 정확히 \\\\?\\ 로 시작하면 true
      */
     static bool isWindowsVerbatimPath(std::string_view path);
 
     /**
-     * @brief NTFS 정션·심볼릭 링크 대상의 NT 객체 접두(`\??\`)를 Win32 장치 접두(`\\?\`)로 바꾼다
+     * @brief NTFS 정션·심볼릭 링크 대상의 NT 객체 접두(\\??\\)를 Win32 장치 접두(\\\\?\\)로 바꾼다
      * @param target 링크에서 읽은 대상 경로
-     * @return `\??\` 로 시작하면 `\\?\` 로 바꾼 경로, 아니면 그대로
+     * @return \\??\\ 로 시작하면 \\\\?\\ 로 바꾼 경로, 아니면 그대로
      */
     static std::string translateNtObjectPrefix(std::string_view target);
 
     /**
-     * @brief `\\?\` 경로가 접두 없는 Win32 경로와 다르게 해석될 수 있는 구문을 포함하는지 판별한다
+     * @brief \\\\?\\ 경로가 접두 없는 Win32 경로와 다르게 해석될 수 있는 구문을 포함하는지 판별한다
      * @param path 원본 경로 문자열
-     * @return 끝 점·공백, `.`·`..`, `/`, 빈 구성 요소(`\\`) 등이 있으면 true
+     * @return 끝 점·공백, `.`·`..`, `/`, 빈 구성 요소(\\\\) 등이 있으면 true
      */
     static bool hasVerbatimUnnormalizedSyntax(std::string_view path);
 
     /**
-     * @brief `\\?\X:\...` 경로와 접두를 떼고 정규화한 드라이브 경로의 구성 요소가 일치하는지 판별한다
-     * @param rawVerbatimPath `\\?\` 로 시작하는 원본 경로
-     * @param unprefixedNormalized 접두를 떼고 `GetFullPathNameW` 로 정규화한 경로 (`/` 구분자)
+     * @brief \\\\?\\X:\\... 경로와 접두를 떼고 정규화한 드라이브 경로의 구성 요소가 일치하는지 판별한다
+     * @param rawVerbatimPath \\\\?\\ 로 시작하는 원본 경로
+     * @param unprefixedNormalized 접두를 떼고 GetFullPathNameW 로 정규화한 경로 (`/` 구분자)
      * @return 드라이브 문자(대소문자 무시)와 구성 요소가 모두 같으면 true
      */
     static bool verbatimDrivePathsMatch(std::string_view rawVerbatimPath, std::string_view unprefixedNormalized);

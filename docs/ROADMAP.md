@@ -2,8 +2,8 @@
 
 > **비전**: 한국어로 누구나 쉽게 프로그래밍할 수 있는 세상
 
-**최종 업데이트**: 2026-12-08
-**현재 버전**: v0.9.1 (다음 버전의 변경 사항은 [CHANGELOG.md](../CHANGELOG.md) 의 Unreleased 에 쌓인다)
+**최종 업데이트**: 2027-01-02
+**현재 버전**: v0.9.2 (다음 버전의 변경 사항은 [CHANGELOG.md](../CHANGELOG.md) 의 Unreleased 에 쌓인다)
 **중요 문서**: [작업 플랜](./WORK_PLAN.md) | [설계 철학](./design/LANGUAGE_DESIGN_PHILOSOPHY.md) | [언어 레퍼런스](./LANGUAGE_REFERENCE.md)
 
 ---
@@ -159,6 +159,17 @@
 
 ---
 
+## v0.9.2 보안 패치 릴리스
+
+**릴리스 날짜**: 2027-01-02
+**호환성**: v0.9.1 / v0.9.0 과 하위 호환 (모호하거나 정규화할 수 없는 경로 표기는 거부)
+
+- **파일 접근 경로 정규화 및 보안 검사 강화**: macOS·Linux·Windows 전반의 경로 정규화 및 링크 자리 검사를 강화하고, Windows 의 스트림·비드라이브 루트·모호한 경로 표기·전체 금지 적용을 일관되게 처리
+- **제3자 라이선스 고지 통합 (#152)**: `THIRD_PARTY_NOTICES.md` 와 빌드 시 npm 라이선스 수집(`THIRD_PARTY_LICENSES.txt`) 및 `ctest` 검증 추가
+- **GitHub 릴리스**: https://github.com/kingsejong-lang/kingsejong-lang/releases/tag/v0.9.2
+
+---
+
 ## 📋 단기 계획
 
 ### 코드 품질 도구
@@ -266,6 +277,7 @@
 2026-11-06   v0.8.0 릴리스 (libc 수준 stdlib 를 KingSejong 코드로, 그 과정에서 찾은 언어 결함 수정) ✅
 2026-12-07   v0.9.0 릴리스 (한국어 절차문 워크플로우 IR Phase 1–4, fmt --fix, v0.9.0 WASM 플레이그라운드 업그레이드) ✅
 2026-12-08   v0.9.1 패치 릴리스 (Emscripten `-fexceptions`, WASM `FILESYSTEM=0` 경로 정규화, WASM E2E CI 게이트) ✅
+2027-01-02   v0.9.2 보안 패치 릴리스 (파일 접근 경로 정규화·접근 제어 보안 강화, 제3자 라이선스 고지)
 
 [예정]
 미정         v0.10.0 - 안정화·문서 완성, stdlib 확장, 네이티브 확장 모듈 API
